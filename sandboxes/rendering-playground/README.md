@@ -13,6 +13,12 @@ Choose between four renderers in **Shader experiment**:
 
 Both hatch-reference modes deliberately show the side-by-side comparison, not every editable wall, construction grid, or placement preview. The maintenance bay is a separate SDF-only scene. Construction data is unchanged and remains visible in the original triangle mode. All modes use the same orbit/zoom camera. Only the two hatch-reference modes are comparable performance scenes; the original editable scene and maintenance bay are not benchmark counterparts.
 
+## Viewport controls
+
+- Mouse: drag to orbit around the ground point under the cursor; right-drag or Shift-drag pans; scroll zooms; double-click resets the camera.
+- Touch: one-finger drag orbits with a viewport-centered trackball response; two-finger movement pans along both screen-space camera axes and pinches to zoom simultaneously. A tap retains the viewport's existing behavior; construction editing is available in triangle mode.
+- See the shared [browser sandbox interaction baseline](../README.md) for the touch-input convention used by future sandboxes.
+
 ### Matched comparison controls
 
 **Render resolution** selects 100%, 75%, or 50% of the existing pixel ratio (capped at DPR 2). Half width/height means one quarter of the pixels; the CSS viewport and camera aspect stay unchanged apart from pixel rounding. The setting applies to all modes and survives mode switches and graphics retries.
@@ -114,7 +120,7 @@ The repository's **Publish construction and rendering sandboxes** workflow deplo
 Run the sandbox's dependency-free JavaScript tests and .NET build from the repository root:
 
 ```sh
-node --experimental-default-type=module --test sandboxes/rendering-playground/tests/*.test.mjs
+node --test sandboxes/rendering-playground/tests/*.test.mjs
 dotnet build sandboxes/rendering-playground/RenderingPlayground.csproj --configuration Release
 ```
 

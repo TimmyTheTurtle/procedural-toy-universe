@@ -158,3 +158,60 @@ export function orbitCameraAroundGroundPoint(camera, pivot, aspect) {
             frame.forward[axis] * (camera.distance - pivot.depth);
     }
 }
+
+export function panCameraInViewPlane(camera, deltaX, deltaY, bounds) {
+    if (bounds.width <= 0 || bounds.height <= 0) {
+        return;
+    }
+
+    const frame = getCameraFrame(camera);
+    const focalLength = 1 / Math.tan(Math.PI / 8);
+    const horizontalScale = 2 * camera.distance / (focalLength * bounds.width);
+    const verticalScale = 2 * camera.distance / (focalLength * bounds.height);
+
+    for (let axis = 0; axis < 3; axis += 1) {
+        camera.target[axis] +=
+            -frame.right[axis] * deltaX * horizontalScale +
+            frame.up[axis] * deltaY * verticalScale;
+    }
+}
+
+export function getTrackballOrbitDelta(bounds, from, to) {
+    if (bounds.width <= 0 || bounds.height <= 0) {
+        return { yaw: 0, pitch: 0 };
+    }
+
+    const centerX = bounds.left + bounds.width / 2;
+    const centerY = bounds.top + bounds.height / 2;
+    const radius = Math.min(bounds.width, bounds.height) / 2;
+    const project = (point) => {
+        let x = (point.x - centerX) / radius;
+        let y = (centerY - point.y) / radius;
+        const length = Math.hypot(x, y);
+        if (length > 1) {
+            x /= length;
+            y /= length;
+            return [x, y, 0];
+        }
+        return [x, y, Math.sqrt(1 - length * length)];
+    };
+
+    const start = project(from);
+    const end = project(to);
+    const axis = [
+        start[1] * end[2] - start[2] * end[1],
+        start[2] * end[0] - start[0] * end[2],
+        start[0] * end[1] - start[1] * end[0],
+    ];
+    const sine = Math.hypot(...axis);
+    if (sine < 1e-12) {
+        return { yaw: 0, pitch: 0 };
+    }
+
+    const cosine = start.reduce((sum, value, index) => sum + value * end[index], 0);
+    const angle = Math.atan2(sine, cosine);
+    return {
+        yaw: -axis[1] / sine * angle,
+        pitch: axis[0] / sine * angle,
+    };
+}

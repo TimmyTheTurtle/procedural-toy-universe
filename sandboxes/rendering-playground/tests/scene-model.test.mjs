@@ -6,8 +6,10 @@ import {
     getCameraFrame,
     getGroundOrbitPivot,
     getPointerRay,
+    getTrackballOrbitDelta,
     intersectConstructionPlane,
     orbitCameraAroundGroundPoint,
+    panCameraInViewPlane,
     panCameraOnConstructionPlane,
 } from "../wwwroot/js/scene-model.js";
 
@@ -86,6 +88,28 @@ test("construction-plane panning changes X and Z without changing Y", () => {
     assert.notEqual(camera.target[2], startingTarget[2]);
 });
 
+test("view-plane panning moves independently along both camera screen axes", () => {
+    const bounds = { left: 0, top: 0, width: 800, height: 600 };
+    const horizontalCamera = createScene().camera;
+    const horizontalFrame = getCameraFrame(horizontalCamera);
+    const horizontalStart = [...horizontalCamera.target];
+    panCameraInViewPlane(horizontalCamera, 20, 0, bounds);
+    const horizontalDelta = horizontalCamera.target.map((value, index) => value - horizontalStart[index]);
+    const dot = (left, right) => left.reduce((sum, value, index) => sum + value * right[index], 0);
+
+    assert.ok(dot(horizontalDelta, horizontalFrame.right) < 0);
+    assert.ok(Math.abs(dot(horizontalDelta, horizontalFrame.up)) < 1e-10);
+
+    const verticalCamera = createScene().camera;
+    const verticalFrame = getCameraFrame(verticalCamera);
+    const verticalStart = [...verticalCamera.target];
+    panCameraInViewPlane(verticalCamera, 0, 20, bounds);
+    const verticalDelta = verticalCamera.target.map((value, index) => value - verticalStart[index]);
+
+    assert.ok(dot(verticalDelta, verticalFrame.up) > 0);
+    assert.ok(Math.abs(dot(verticalDelta, verticalFrame.right)) < 1e-10);
+});
+
 test("ground orbit pivot is the construction-plane point under the cursor", () => {
     const { camera } = createScene();
     const bounds = { left: 100, top: 50, width: 800, height: 600 };
@@ -120,4 +144,14 @@ test("orbiting preserves the ground pivot under the original cursor position", (
     assert.ok(Math.abs(screenX - pivot.screenX) < 1e-10);
     assert.ok(Math.abs(screenY - pivot.screenY) < 1e-10);
     assert.equal(pivot.point[1], 0);
+});
+
+test("trackball orbit responds differently above and below the screen-space pivot", () => {
+    const bounds = { left: 0, top: 0, width: 800, height: 600 };
+    const above = getTrackballOrbitDelta(bounds, { x: 400, y: 180 }, { x: 420, y: 180 });
+    const below = getTrackballOrbitDelta(bounds, { x: 400, y: 420 }, { x: 420, y: 420 });
+
+    assert.ok(above.yaw < 0);
+    assert.ok(below.yaw < 0);
+    assert.ok(above.pitch * below.pitch < 0);
 });

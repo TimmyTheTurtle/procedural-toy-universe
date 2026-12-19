@@ -9,8 +9,10 @@ import {
     createGridBoxes,
     getGroundOrbitPivot,
     getPointerRay,
+    getTrackballOrbitDelta,
     intersectConstructionPlane,
     orbitCameraAroundGroundPoint,
+    panCameraInViewPlane,
     panCameraOnConstructionPlane,
 } from "./scene-model.js";
 import * as webgpu from "./webgpu-renderer.js";
@@ -54,6 +56,8 @@ export class WorkbenchController {
         this.previewRotation = 0;
         this.lastPointer = null;
         this.drag = null;
+        this.touchPointers = new Map();
+        this.touchGesture = null;
         this.pendingClicks = [];
         this.gridKey = "";
         this.gridBoxes = [];
@@ -96,6 +100,7 @@ export class WorkbenchController {
 
     dispose() {
         this.clearPendingClicks();
+        this.cancelTouchPointers();
         for (const [name, handler] of Object.entries(this.handlers)) {
             if (name !== "keydown") {
                 this.canvas.removeEventListener(name, handler);
@@ -411,7 +416,169 @@ export class WorkbenchController {
         }, false);
     }
 
+    pointerDownTouch(event) {
+        if (!this.ready || this.touchPointers.size >= 2 || this.touchPointers.has(event.pointerId)) {
+            return;
+        }
+        event.preventDefault();
+        this.canvas.focus({ preventScroll: true });
+        this.canvas.setPointerCapture(event.pointerId);
+        this.touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+        if (this.touchPointers.size === 1) {
+            this.touchGesture = {
+                mode: "orbit",
+                pointerId: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY,
+                lastX: event.clientX,
+                lastY: event.clientY,
+                moved: false,
+            };
+            return;
+        }
+
+        this.commitPendingClicks();
+        const { center, distance } = this.touchMetrics();
+        this.touchGesture = {
+            mode: "transform",
+            lastCenter: center,
+            lastDistance: distance,
+            moved: true,
+        };
+    }
+
+    pointerMoveTouch(event) {
+        if (!this.touchPointers.has(event.pointerId)) {
+            return;
+        }
+        event.preventDefault();
+        this.touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        this.lastPointer = { x: event.clientX, y: event.clientY };
+
+        if (this.touchGesture?.mode === "orbit" &&
+            this.touchGesture.pointerId === event.pointerId &&
+            this.touchPointers.size === 1) {
+            const gesture = this.touchGesture;
+            const distance = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY);
+            if (!gesture.moved && distance < DRAG_THRESHOLD) {
+                return;
+            }
+            if (!gesture.moved) {
+                this.commitPendingClicks();
+                gesture.moved = true;
+            }
+
+            const rotation = getTrackballOrbitDelta(
+                this.canvas.getBoundingClientRect(),
+                { x: gesture.lastX, y: gesture.lastY },
+                { x: event.clientX, y: event.clientY },
+            );
+            this.camera.yaw += rotation.yaw;
+            this.camera.pitch = Math.max(-1.2, Math.min(1.2, this.camera.pitch + rotation.pitch));
+            gesture.lastX = event.clientX;
+            gesture.lastY = event.clientY;
+            this.redrawAfterCameraGesture();
+            return;
+        }
+
+        if (this.touchGesture?.mode === "transform" && this.touchPointers.size === 2) {
+            const gesture = this.touchGesture;
+            const { center, distance } = this.touchMetrics();
+            const deltaX = center.x - gesture.lastCenter.x;
+            const deltaY = center.y - gesture.lastCenter.y;
+            panCameraInViewPlane(this.camera, deltaX, deltaY, this.canvas.getBoundingClientRect());
+            this.camera.distance = Math.max(
+                this.camera.minDistance,
+                Math.min(this.camera.maxDistance, this.camera.distance * gesture.lastDistance / distance),
+            );
+            gesture.lastCenter = center;
+            gesture.lastDistance = distance;
+            this.redrawAfterCameraGesture();
+        }
+    }
+
+    pointerUpTouch(event) {
+        if (!this.touchPointers.has(event.pointerId)) {
+            return;
+        }
+        event.preventDefault();
+        const gesture = this.touchGesture;
+        const wasSingleTap = gesture?.mode === "orbit" &&
+            gesture.pointerId === event.pointerId &&
+            !gesture.moved &&
+            this.touchPointers.size === 1;
+        this.touchPointers.delete(event.pointerId);
+        if (this.canvas.hasPointerCapture(event.pointerId)) {
+            this.canvas.releasePointerCapture(event.pointerId);
+        }
+
+        if (this.touchPointers.size === 0) {
+            this.touchGesture = null;
+            if (wasSingleTap) {
+                this.queueClick(event.clientX, event.clientY, true);
+            }
+            return;
+        }
+
+        const [pointerId, point] = this.touchPointers.entries().next().value;
+        this.touchGesture = {
+            mode: "orbit",
+            pointerId,
+            startX: point.x,
+            startY: point.y,
+            lastX: point.x,
+            lastY: point.y,
+            moved: true,
+        };
+    }
+
+    cancelTouchPointers() {
+        for (const pointerId of this.touchPointers.keys()) {
+            if (this.canvas.hasPointerCapture(pointerId)) {
+                this.canvas.releasePointerCapture(pointerId);
+            }
+        }
+        this.touchPointers.clear();
+        this.touchGesture = null;
+    }
+
+    touchMetrics() {
+        const [first, second] = [...this.touchPointers.values()];
+        return {
+            center: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
+            distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+        };
+    }
+
+    redrawAfterCameraGesture() {
+        if (this.mode !== "select") {
+            this.updatePreview();
+            this.redraw();
+        } else {
+            this.redrawCamera();
+        }
+    }
+
+    queueClick(x, y, edit) {
+        const click = { x, y, edit };
+        click.timer = setTimeout(() => {
+            const index = this.pendingClicks.indexOf(click);
+            if (index !== -1) {
+                this.pendingClicks.splice(index, 1);
+                if (click.edit) {
+                    this.click(click.x, click.y);
+                }
+            }
+        }, CLICK_DELAY_MS);
+        this.pendingClicks.push(click);
+    }
+
     pointerDown(event) {
+        if (event.pointerType === "touch") {
+            this.pointerDownTouch(event);
+            return;
+        }
         if (!this.ready || (event.button !== 0 && event.button !== 2)) {
             return;
         }
@@ -434,6 +601,10 @@ export class WorkbenchController {
     }
 
     pointerMove(event) {
+        if (event.pointerType === "touch") {
+            this.pointerMoveTouch(event);
+            return;
+        }
         if (!this.ready) {
             return;
         }
@@ -476,6 +647,10 @@ export class WorkbenchController {
     }
 
     pointerUp(event) {
+        if (event.pointerType === "touch") {
+            this.pointerUpTouch(event);
+            return;
+        }
         if (!this.drag || this.drag.pointerId !== event.pointerId) {
             return;
         }
@@ -485,21 +660,15 @@ export class WorkbenchController {
             this.canvas.releasePointerCapture(event.pointerId);
         }
         if (!drag.moved && drag.button === 0) {
-            const click = { x: event.clientX, y: event.clientY, edit: !drag.pan };
-            click.timer = setTimeout(() => {
-                const index = this.pendingClicks.indexOf(click);
-                if (index !== -1) {
-                    this.pendingClicks.splice(index, 1);
-                    if (click.edit) {
-                        this.click(click.x, click.y);
-                    }
-                }
-            }, CLICK_DELAY_MS);
-            this.pendingClicks.push(click);
+            this.queueClick(event.clientX, event.clientY, !drag.pan);
         }
     }
 
     pointerCancel(event) {
+        if (event.pointerType === "touch") {
+            this.cancelTouchPointers();
+            return;
+        }
         if (this.drag?.pointerId === event.pointerId) {
             this.drag = null;
         }

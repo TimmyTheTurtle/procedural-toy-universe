@@ -28,8 +28,10 @@ If running the app on a different machine from the VS Code client, keep the serv
 - Click a wall to select it. Use the inspector to move, rotate, duplicate, or delete it. **Move** and **Duplicate** use a preview and a second click on the plane.
 - **Undo** and **Redo** cover wall additions, moves, rotations, and deletions. Camera and grid settings are not wall edits.
 - The grid can be shown or hidden independently of snapping. Grid spacing defaults to 0.5 units and ranges from 0.1 to 5; rotation increments default to 90 degrees and range from 1 to 360. With snapping off, placement is free and the inspector accepts an arbitrary rotation angle. Invalid values produce feedback and restore the last accepted setting.
-- Drag to orbit around the ground point under the cursor. Right-drag or Shift-drag pans across XZ; scroll zooms; double-click resets the camera without resetting walls.
+- Mouse: drag to orbit around the ground point under the cursor; right-drag or Shift-drag pans across XZ; scroll zooms; double-click resets the camera without resetting walls.
+- Touch: tap to place or select; one-finger drag orbits with a viewport-centered trackball response; two-finger movement pans along both screen-space camera axes and pinches to zoom simultaneously.
 - A viewport click is applied after about half a second so a double-click can reset the camera without also editing a wall.
+- See the shared [browser sandbox interaction baseline](../README.md) for the touch-input convention used by future sandboxes.
 
 The fixed wall type is 2 units long, 2.4 high, and 0.14 thick. Its pivot is at the center of its base; Y is vertical and the XZ construction plane is at Y=0. Positive rotation is about Y, with a wall initially extending along X.
 
@@ -47,7 +49,7 @@ Manual wall overlaps and crossings are allowed but produce a warning. Ordinary s
 Run the dependency-free JavaScript tests from the repository root:
 
 ```sh
-node --experimental-default-type=module --test sandboxes/modular-apartment-playground/tests/*.test.mjs
+node --test sandboxes/modular-apartment-playground/tests/*.test.mjs
 ```
 
 The automated graphics-diagnostic and retry tests simulate insecure contexts, unavailable WebGPU, initialization failures, and device loss. They do not establish that every failure and recovery path has been exercised on an affected browser or device.

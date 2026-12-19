@@ -58,6 +58,15 @@ function pointer(x, y, button = 0) {
     return { clientX: x, clientY: y, button, pointerId: 1, detail: 1, shiftKey: false };
 }
 
+function touchPointer(x, y, pointerId) {
+    return {
+        ...pointer(x, y),
+        pointerId,
+        pointerType: "touch",
+        preventDefault() {},
+    };
+}
+
 test("placing, duplicating, moving and history affect independently editable walls", async (t) => {
     const { controller, renderer } = await setup(t);
     controller.beginPlacement();
@@ -118,6 +127,64 @@ test("camera drags and reset do not add, remove, or select walls", async (t) => 
 
     assert.deepEqual(controller.model.walls, original);
     assert.equal(controller.model.selectedId, null);
+});
+
+test("one-finger touch drag orbits while a tap keeps its edit behavior", async (t) => {
+    const { controller } = await setup(t);
+    controller.beginPlacement();
+    const point = projectGroundPoint(controller.camera, 0, 0);
+    controller.pointerDown(touchPointer(point.x, point.y, 1));
+    controller.pointerUp(touchPointer(point.x, point.y, 1));
+    controller.commitPendingClicks();
+    assert.equal(controller.model.walls.length, 1);
+
+    const cameraBefore = { yaw: controller.camera.yaw, pitch: controller.camera.pitch };
+    const start = touchPointer(400, 180, 2);
+    const end = touchPointer(440, 180, 2);
+    controller.pointerDown(start);
+    controller.pointerMove(end);
+    controller.pointerUp(end);
+
+    assert.notEqual(controller.camera.yaw, cameraBefore.yaw);
+    assert.notEqual(controller.camera.pitch, cameraBefore.pitch);
+    assert.equal(controller.model.walls.length, 1);
+});
+
+test("two-finger touch pans and pinches together without triggering a tap", async (t) => {
+    const { controller } = await setup(t);
+    controller.beginPlacement();
+    const targetBefore = [...controller.camera.target];
+    const distanceBefore = controller.camera.distance;
+    const firstDown = touchPointer(350, 300, 1);
+    const secondDown = touchPointer(450, 300, 2);
+
+    controller.pointerDown(firstDown);
+    controller.pointerDown(secondDown);
+    controller.pointerMove(touchPointer(350, 320, 1));
+    controller.pointerMove(touchPointer(490, 320, 2));
+    controller.pointerUp(touchPointer(490, 320, 2));
+    controller.pointerUp(touchPointer(350, 320, 1));
+    controller.commitPendingClicks();
+
+    const frame = getCameraFrame({ ...controller.camera, target: targetBefore });
+    const targetDelta = controller.camera.target.map((value, index) => value - targetBefore[index]);
+    const dot = (left, right) => left.reduce((sum, value, index) => sum + value * right[index], 0);
+
+    assert.ok(dot(targetDelta, frame.right) < 0);
+    assert.ok(dot(targetDelta, frame.up) > 0);
+    assert.ok(controller.camera.distance < distanceBefore);
+    assert.equal(controller.model.walls.length, 0);
+});
+
+test("cancelling a touch gesture releases all captured pointers", async (t) => {
+    const { canvas, controller } = await setup(t);
+    controller.pointerDown(touchPointer(350, 300, 1));
+    controller.pointerDown(touchPointer(450, 300, 2));
+    controller.pointerCancel(touchPointer(350, 300, 1));
+
+    assert.equal(controller.touchPointers.size, 0);
+    assert.equal(controller.touchGesture, null);
+    assert.equal(canvas.captured.size, 0);
 });
 
 test("camera movement commits a pending click before changing the view", async (t) => {
