@@ -5,6 +5,10 @@ Applies repository-wide to Codex, Copilot, and other coding agents.
 ## Mission
 Build an original, open-source-friendly modular construction and progressive procedural discovery toolkit. Follow `docs/VISION.md` and `docs/ARCHITECTURE.md`. Treat examples from existing franchises and games as conceptual references only.
 
+For conversations about visual direction, layered architecture, lighting, or connected exploration, consult [Architectural Atmosphere](research/architectural-atmosphere/README.md). It records the user's reference and design context, including what remains exploratory; linked research provides earlier background.
+
+For GitHub CLI authorization and project access, see [GitHub CLI access](docs/GITHUB_CLI_ACCESS.md). Credentials and granted scopes are specific to the active account and environment; the guide does not grant access.
+
 ## Working together
 - **Questions and exploration:** Discuss ideas naturally. Read project sources when they are relevant, and distinguish established facts from proposals. Discussion alone does not authorize edits or turn possibilities into decisions.
 - **Substantial planning:** Inspect the relevant code, tests, project documents, and, when project direction or an existing question is affected, `docs/OPEN_QUESTIONS.md` and `docs/DECISIONS.md`. Discuss the goal, assumptions, constraints, and a small phased plan before implementation.
@@ -20,6 +24,7 @@ Build an original, open-source-friendly modular construction and progressive pro
 - Keep visual style separate from connection geometry and procedural rules.
 - Do not assume destructibility or full simulation in initial scope.
 - Avoid lore-specific hardcoding in core APIs.
+- Follow the shared browser interaction baseline in [`sandboxes/README.md`](sandboxes/README.md) when adding or changing sandbox input.
 
 ## Agent guardrails
 - No unrelated refactors, destructive commands, secrets, credentials, or network side effects without approval.

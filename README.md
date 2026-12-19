@@ -23,6 +23,8 @@ Read [docs/VISION.md](docs/VISION.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.
 ## Agent onboarding
 Read [AGENTS.md](AGENTS.md). Copilot can use the `/initialize` skill from [`.github/skills/initialize/SKILL.md`](.github/skills/initialize/SKILL.md) where repository skills are supported. Codex should read `AGENTS.md` and may use the `initialize` skill under `.agents/skills/initialize/` where skills are supported. Both use the same instructions and project docs.
 
+For GitHub CLI authentication and project access, see the [GitHub CLI access guide](docs/GITHUB_CLI_ACCESS.md).
+
 In the Copilot harness, select [Ada](.github/agents/ada.agent.md) for collaborative engineering discovery, planning, design, and implementation handoffs. Her [engineering-method skill](.github/skills/engineering-method/SKILL.md) is manually invoked; it does not automatically apply to other agents. This project copy does not automatically update from [Ada's central repository](https://github.com/TimmyTheTurtle/engineering-partner).
 
 ## Learning resources
@@ -31,6 +33,18 @@ In the Copilot harness, select [Ada](.github/agents/ada.agent.md) for collaborat
 ## Experiment sandboxes
 - [Construction Grammar Sandbox](sandboxes/modular-apartment-playground/README.md) — editable walls and spatial placement for construction-grammar research.
 - [Rendering Sandbox](sandboxes/rendering-playground/README.md) — a copied wall-scene baseline plus separate reference scenes for rendering experiments.
+- [Residential Palette Playground](sandboxes/residential-palette-playground/README.md) — a triangle-and-shadow-map starting point for intelligent apartment and hallway component palettes, currently showing a non-editable wall scene.
+
+### Run in VS Code
+
+Open the repository folder in VS Code with the .NET 10 SDK and the C# and C# Dev Kit extensions available. In **Run and Debug**, select **Construction Grammar Sandbox**, **Rendering Sandbox**, **Residential Palette Playground**, **Both sandboxes** (the original pair), or **All three playgrounds**, then press F5. The configurations use Edge and the projects' HTTP launch profiles on localhost ports 5290, 5291, and 5292. Stop with Shift+F5. The browser must support WebGPU; localhost is a secure context for it. For a remote VS Code host, forward the ports to the browser's machine.
+
+To add another standalone Blazor WebAssembly sandbox, copy an entry in [`.vscode/launch.json`](.vscode/launch.json), give it a unique name, and update `cwd`, `projectPath`, and `url` to match the new project's HTTP launch profile. Add its name to the compound if it should start with the others, and add a port label in [`.vscode/settings.json`](.vscode/settings.json) if remote forwarding is useful. Other project types need a suitable debugger configuration of their own.
+
+## Design conversations and research
+- [Architectural atmosphere and layered sci-fi spaces](research/architectural-atmosphere/README.md) — the visual reference, architectural components, expressive lighting, retrofits, and connected exploration.
+- [Semantic construction grammar](research/semantic-construction-grammar/README.md) — prior discussions of functional spaces, requirements, blueprints, and architectural history.
+- [GPU procedural reuse](research/gpu-procedural-reuse/README.md) — exploratory rendering and geometry research.
 
 ## Status
 Core project is in concept / architecture exploration; its implementation stack is not chosen. Research sandboxes may use scoped stacks independently.

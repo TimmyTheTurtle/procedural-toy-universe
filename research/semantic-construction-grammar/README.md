@@ -56,6 +56,8 @@ The larger project envisions worlds, interiors, and playsets that can remain unr
 
 The city-building reference includes places like **Taris and Coruscant**, where newer developments are built above and through older structures. A once-elegant wall with elaborate integrated lighting might later acquire exposed conduit, ducts, brackets, cheap replacement fixtures, structural reinforcement, and patched penetrations.
 
+For the later visual-direction conversation on clean and altered sci-fi spaces, grilles, recessed lighting, detailed shadows, and connected exploration, see [Architectural Atmosphere](../architectural-atmosphere/README.md).
+
 **Greebles should have plausible reasons to exist**: power, ventilation, access, mounting, maintenance, retrofit, damage, or decoration. A place's materials, lighting complexity, exposed infrastructure, and quality of repair can signal socioeconomic status, but these are contextual tendencies rather than universal rules.
 
 This concept also connects to earlier game ideas involving ancient infrastructure, repairs, interconnected water systems, and the unintended consequences of local interventions: physical structures should participate in coherent systems, not simply decorate them.

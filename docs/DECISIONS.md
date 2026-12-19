@@ -148,6 +148,21 @@ This is the durable record of consequential project decisions and the important 
 - **Context and rationale:** The user requested that both sandboxes be available on Pages in their own directories. Each Blazor app needs a base URL matching its subdirectory so framework assets and client-side routing continue to work.
 - **References:** [Pages deployment workflow](../.github/workflows/deploy-blazor-webgpu.yml); [Construction Grammar Sandbox publishing instructions](../sandboxes/modular-apartment-playground/README.md); [Rendering Sandbox publishing instructions](../sandboxes/rendering-playground/README.md); [D-004](#d-004--publish-the-first-sandbox-to-pages-manually).
 
+### D-019 — Use a shared touch interaction baseline for browser sandboxes
+
+- **Date:** 2026-12-16
+- **Status:** Accepted
+- **Decision:** Browser sandboxes use one-finger tap for the existing viewport action and one-finger drag for viewport-centered trackball-style orbit constrained to yaw and pitch. Two-finger centroid movement pans along both screen-space camera axes while pinch distance zooms concurrently. Gestures are scoped to the viewport, pointer cancellation is handled, and established desktop controls remain available.
+- **Context and rationale:** The owner wants touch controls in both current sandboxes and a repeatable default for future small subprojects. The current construction view is camera-orbit based, so the trackball response is a camera-control convention rather than rotation of construction objects.
+- **References:** [Shared browser sandbox interaction baseline](../sandboxes/README.md); [Construction Grammar Sandbox controls](../sandboxes/modular-apartment-playground/README.md); [Rendering Sandbox controls](../sandboxes/rendering-playground/README.md).
+
+### D-020 — Focus the residential playground on a single scene and renderer
+
+- **Status:** Accepted for the residential playground only.
+- **Decision:** Use triangle geometry and shadow maps to render the construction scene. Remove renderer comparison and manual editing controls from this playground for now, retaining camera and graphics quality controls. Continue rendering research separately.
+- **Context and rationale:** The user wants to prepare for generated rooms and intelligent palettes without switching scenes when changing renderer. The current scene is a temporary non-editable wall sample; this does not decide the core project stack or implement room generation.
+- **References:** [Residential Palette Playground](../sandboxes/residential-palette-playground/README.md); user-approved discussion.
+
 ## Updating this record
 
 - Give each consequential decision a stable `D-NNN` ID; do not reuse IDs.

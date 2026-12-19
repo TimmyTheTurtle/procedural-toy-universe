@@ -1,0 +1,44 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Construction Grammar Sandbox",
+      "type": "blazorwasm",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/sandboxes/modular-apartment-playground",
+      "projectPath": "${workspaceFolder}/sandboxes/modular-apartment-playground/ModularApartmentPlayground.csproj",
+      "url": "http://localhost:5290",
+      "browser": "edge"
+    },
+    {
+      "name": "Rendering Sandbox",
+      "type": "blazorwasm",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/sandboxes/rendering-playground",
+      "projectPath": "${workspaceFolder}/sandboxes/rendering-playground/RenderingPlayground.csproj",
+      "url": "http://localhost:5291",
+      "browser": "edge"
+    },
+    {
+      "name": "Residential Palette Playground",
+      "type": "blazorwasm",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/sandboxes/residential-palette-playground",
+      "projectPath": "${workspaceFolder}/sandboxes/residential-palette-playground/ResidentialPalettePlayground.csproj",
+      "url": "http://localhost:5292",
+      "browser": "edge"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Both sandboxes",
+      "configurations": ["Construction Grammar Sandbox", "Rendering Sandbox"],
+      "stopAll": true
+    },
+    {
+      "name": "All three playgrounds",
+      "configurations": ["Construction Grammar Sandbox", "Rendering Sandbox", "Residential Palette Playground"],
+      "stopAll": true
+    }
+  ]
+}

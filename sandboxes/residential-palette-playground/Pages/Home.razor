@@ -1,0 +1,131 @@
+@page "/"
+@using System.Globalization
+@using System.Text.Json
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<PageTitle>Residential Palette Playground</PageTitle>
+<main class="workbench">
+    <header class="workbench-header">
+        <div>
+            <p class="eyebrow">RESIDENTIAL CONSTRUCTION · EXPLORATION</p>
+            <h1>Residential Palette Playground</h1>
+            <p class="intro">A starting point for connected rooms and intelligent components.</p>
+        </div>
+        <div class="renderer-status" role="status" aria-live="polite">
+            <span class="renderer-indicator" aria-hidden="true"></span>
+            <div><p>@_status.Message</p>
+                @if (!_status.Ready && _module is not null) { <FluentButton OnClick="Retry">Retry graphics</FluentButton> }
+            </div>
+        </div>
+    </header>
+    <div class="workspace">
+        <aside class="panel palette-panel" aria-label="Room components">
+            <p class="panel-eyebrow">ROOM BUILDING</p>
+            <h2>Components</h2>
+            <h2>Layered wall</h2>
+            <p class="panel-copy">Inspect the frame, backing, service runs and removable facade.</p>
+            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(!_status.Ready)" OnClick="ToggleWall">@(_wallExploded ? "Reassemble" : "Explode wall")</FluentButton>
+            <p class="panel-copy">@(_wallExploded ? "Exploded view separates parts for inspection." : "Assembled view: facade covers the service cavity.")</p>
+            <fieldset class="settings">
+                <legend>Optional components</legend>
+                <label class="checkbox-label"><input type="checkbox" checked="@_light" disabled="@(!_status.Ready)" @onchange="SetLight" /> Angled light panel</label>
+                <label class="checkbox-label"><input type="checkbox" checked="@_services" disabled="@(!_status.Ready)" @onchange="SetServices" /> Service runs</label>
+                <label class="checkbox-label"><input type="checkbox" checked="@_accent" disabled="@(!_status.Ready)" @onchange="SetAccent" /> Accent strip</label>
+            </fieldset>
+            <p class="panel-copy">The light panel glows visually; it does not yet illuminate nearby surfaces.</p>
+        </aside>
+        <section class="viewport" aria-label="Scene viewport">
+            <canvas @ref="_canvas" class="webgpu-canvas" tabindex="0" aria-label="3D scene. Drag to orbit, right-drag to pan, scroll to zoom. On touch, drag to orbit and use two fingers to pan and zoom."></canvas>
+            <div class="render-info" aria-label="Rendering information">Triangles · shadow maps · @(_renderScale * 100)% resolution · @(_shadowSize) px shadows</div>
+            <details class="render-menu">
+                <summary>Graphics</summary>
+                <div class="panel tools-panel">
+                    <label for="render-scale">Render resolution</label>
+                    <select id="render-scale" value="@_renderScale.ToString(CultureInfo.InvariantCulture)" @onchange="SetRenderScale" disabled="@(!_status.Ready)">
+                        <option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option>
+                    </select>
+                    <label for="shadow-size">Shadow quality</label>
+                    <select id="shadow-size" value="@_shadowSize" @onchange="SetShadowSize" disabled="@(!_status.Ready)">
+                        <option value="256">Low</option><option value="512">Medium</option><option value="1024">High</option>
+                    </select>
+                </div>
+            </details>
+            <p class="controls-hint">Drag to orbit · Right-drag or Shift-drag to pan · Scroll to zoom · Touch: drag to orbit, two fingers to pan and zoom</p>
+        </section>
+    </div>
+</main>
+
+@code {
+    private ElementReference _canvas;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<Home>? _self;
+    private RendererStatus _status = new() { Message = "Checking browser graphics support…" };
+    private double _renderScale = 1;
+    private int _shadowSize = 512;
+    private bool _modeInitialized;
+    private bool _wallExploded;
+    private bool _light = true, _services = true, _accent = true;
+
+    public sealed class RendererStatus { public bool Ready { get; set; } public string Message { get; set; } = ""; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/workbench.js");
+            _self = DotNetObjectReference.Create(this);
+            _status = await _module.InvokeAsync<RendererStatus>("start", _canvas, _self);
+            await InitializeMode();
+        } catch (JSException error) { _status = new() { Message = $"Graphics startup failed: {error.Message}" }; }
+        await InvokeAsync(StateHasChanged);
+    }
+    private async Task InitializeMode() {
+        if (_status.Ready && _module is not null && !_modeInitialized) {
+            await _module.InvokeAsync<string>("setRenderMode", "reference");
+            await _module.InvokeVoidAsync("setShaderFeature", "ambientOcclusion", false);
+            await _module.InvokeVoidAsync("setShaderFeature", "overheadFixture", false);
+            await _module.InvokeVoidAsync("setShaderFeature", "overheadLight", false);
+            _modeInitialized = true;
+        }
+    }
+    private async Task Retry() {
+        if (_module is null) return;
+        try { _status = await _module.InvokeAsync<RendererStatus>("retryRenderer"); await InitializeMode(); }
+        catch (JSException error) { _status = new() { Message = $"Graphics retry failed: {error.Message}" }; }
+    }
+    private async Task ToggleWall() {
+        if (_module is null) return;
+        var next = !_wallExploded;
+        await _module.InvokeVoidAsync("setWallExploded", next);
+        _wallExploded = next;
+    }
+    private async Task SetComponent(string name, ChangeEventArgs e) {
+        if (_module is null || e.Value is not bool enabled) return;
+        await _module.InvokeVoidAsync("setWallOption", name, enabled);
+        if (name == "light") _light = enabled;
+        else if (name == "services") _services = enabled;
+        else if (name == "accent") _accent = enabled;
+    }
+    private Task SetLight(ChangeEventArgs e) => SetComponent("light", e);
+    private Task SetServices(ChangeEventArgs e) => SetComponent("services", e);
+    private Task SetAccent(ChangeEventArgs e) => SetComponent("accent", e);
+    private async Task SetRenderScale(ChangeEventArgs e) {
+        if (_module is not null && double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) {
+            await _module.InvokeVoidAsync("setRenderScale", value); _renderScale = value;
+        }
+    }
+    private async Task SetShadowSize(ChangeEventArgs e) {
+        if (_module is not null && int.TryParse(e.Value?.ToString(), out var value)) {
+            await _module.InvokeVoidAsync("setShadowResolution", value); _shadowSize = value;
+        }
+    }
+    [JSInvokable] public Task OnRendererStatusChanged(RendererStatus status) { _status = status; return InvokeAsync(StateHasChanged); }
+    [JSInvokable] public Task OnEditorStateChanged(JsonElement state) => Task.CompletedTask;
+    [JSInvokable] public Task OnShaderStatusChanged(string status) => Task.CompletedTask;
+    [JSInvokable] public Task OnFrameTimingChanged(string timing) => Task.CompletedTask;
+    public async ValueTask DisposeAsync() {
+        if (_module is not null) { try { await _module.InvokeVoidAsync("stop"); await _module.DisposeAsync(); } catch (JSDisconnectedException) { } }
+        _self?.Dispose();
+    }
+}

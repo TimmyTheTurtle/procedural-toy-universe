@@ -10,6 +10,10 @@
     "5291": {
       "label": "Rendering Sandbox",
       "onAutoForward": "silent"
+    },
+    "5292": {
+      "label": "Residential Palette Playground",
+      "onAutoForward": "silent"
     }
   }
 }
