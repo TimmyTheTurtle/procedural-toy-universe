@@ -13,6 +13,20 @@ test("exploding separates the same parts and reassembling restores their geometr
     assert.throws(() => createWallAssembly("yes"), TypeError);
 });
 
+test("wall detail choices combine and retain stable parts in exploded view", () => {
+    const options = { trim: true, vent: true, access: true, indicator: true, conduit: true };
+    const assembled = createWallAssembly(false, options);
+    const exploded = createWallAssembly(true, options);
+    for (const id of ["trim-left", "vent-frame", "access-cover", "indicator-housing", "conduit-vertical"]) {
+        assert.ok(assembled.some(part => part.id === id), id);
+        assert.ok(exploded.some(part => part.id === id), id);
+    }
+    assert.equal(new Set(assembled.map(part => part.id)).size, assembled.length);
+    for (const option of Object.keys(options)) {
+        assert.ok(createWallAssembly(false, { ...options, [option]: false }).length < assembled.length);
+    }
+});
+
 test("optional components can be selected without changing the underlying wall", () => {
     const all = createWallAssembly(false);
     const plain = createWallAssembly(false, { light: false, services: false, accent: false });

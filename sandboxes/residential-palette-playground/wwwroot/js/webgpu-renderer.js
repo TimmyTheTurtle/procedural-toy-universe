@@ -69,8 +69,11 @@ let previousAnimationTimestamp;
 let timingElapsed = 0;
 let timingFrames = 0;
 let timingCallback;
+let frameObserver;
+export function setFrameObserver(observer) { frameObserver = observer; }
 let renderScale = 1;
 let shadowResolution = 512;
+let mainLightPosition = [-6.75, 13.5, 9];
 let greebleCount = 0;
 let referenceResources;
 let referenceGeometryDirty = true;
@@ -517,10 +520,10 @@ function updateShadowMaps(encoder) {
     uploadReference();
     const resources = referenceResources;
     const offset = Math.sin(lightPhase) * 0.32;
-    const direction = normalize([-0.45, 0.82, 0.6]);
     const target = [0, 1.2, 0];
-    const mainMatrix = multiplyMatrices(orthographic(4.5, 0.1, 14),
-        lookAt(target.map((value, axis) => value + direction[axis] * 7), target));
+    const direction = scene.hallway ? normalize(mainLightPosition.map((v, i) => v - target[i])) : normalize([-0.45, 0.82, 0.6]);
+    const mainMatrix = multiplyMatrices(orthographic(scene.hallway ? 10 : 4.5, 0.1, scene.hallway ? 30 : 14),
+        lookAt(target.map((value, axis) => value + direction[axis] * (scene.hallway ? 15 : 7)), target));
     const light = [1.3 + offset, 1.225, 0.18];
     // A 170-degree perspective covers the full downward beam, not a cube-map point light.
     const localMatrix = multiplyMatrices(perspective(170 * Math.PI / 180, 1, 0.015, 32),
@@ -579,7 +582,7 @@ function multiplyMatrices(left, right) {
 function updateCameraUniform() {
     const { camera } = scene;
     const frame = getCameraFrame(camera);
-    const view = lookAt(frame.eye, camera.target);
+    const view = lookAt(frame.eye, camera.firstPerson ? frame.eye.map((v, i) => v + frame.forward[i]) : camera.target);
     const projection = perspective(
         Math.PI / 4,
         canvas.width / canvas.height,
@@ -612,7 +615,7 @@ function updateCameraUniform() {
         uniforms.set([utilityTime, arcPower, utilityArcEnabled ? 1 : 0, 0], 52);
     } else {
         const features = shaderFeatures.raymarch;
-        uniforms.set([...frame.eye, 1], 16);
+        uniforms.set([...frame.eye, scene.hallway ? 2 : 1], 16);
         uniforms.set([...frame.forward, 0], 20);
         uniforms.set([...frame.right, features.hatchClutter ? 1 : 0], 24);
         uniforms.set([...frame.up, features.overheadShadows ? 1 : 0], 28);
@@ -644,6 +647,7 @@ function updateCameraUniform() {
             features.controlPanel ? 1 : 0,
             features.overheadFixture ? 1 : 0,
         ], 48);
+        if (scene.hallway) uniforms.set(mainLightPosition, 49);
         uniforms.set([
             features.lightEmission ? 1 : 0,
             features.localLight ? 1 : 0,
@@ -807,6 +811,9 @@ function drawFrame(timestamp) {
         }
         pass.end();
         device.queue.submit([encoder.finish()]);
+        frameObserver?.({ timestamp, width: canvas.width, height: canvas.height,
+            parts: scene.boxes.filter(box => box.id !== "ground" && !box.id.startsWith("grid-")).length,
+            triangles: renderMode === "reference" ? referenceResources.counts[0] / 3 : vertexCount / 3 });
         if (!firstFrameSubmitted) {
             firstFrameSubmitted = true;
             publishStatus(true, "WebGPU renderer ready.");
@@ -1023,6 +1030,13 @@ export function setRenderScale(scale) {
     if (![0.5, 0.75, 1].includes(scale)) throw new RangeError("Render scale must be 0.5, 0.75, or 1.");
     renderScale = scale;
     resizeCanvas();
+}
+
+export function setMainLightPosition(x, y, z) {
+    if (![x, y, z].every(Number.isFinite) || y < 2 || y > 20 || Math.abs(x) > 20 || Math.abs(z) > 20) throw new RangeError("Main light position is outside the supported range.");
+    mainLightPosition = [x, y, z];
+    if (referenceResources) referenceResources.keys[0] = null;
+    if (device && !renderFailed) scheduleRender();
 }
 
 export function setGreebleCount(count) {

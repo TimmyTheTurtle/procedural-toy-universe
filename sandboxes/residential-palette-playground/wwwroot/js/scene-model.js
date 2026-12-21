@@ -75,7 +75,7 @@ export function getCameraFrame(camera) {
     ];
 
     return {
-        eye: camera.target.map((value, index) => value - forward[index] * camera.distance),
+        eye: camera.firstPerson ? [...camera.target] : camera.target.map((value, index) => value - forward[index] * camera.distance),
         forward,
         right: [cosineYaw, 0, -sineYaw],
         up: [

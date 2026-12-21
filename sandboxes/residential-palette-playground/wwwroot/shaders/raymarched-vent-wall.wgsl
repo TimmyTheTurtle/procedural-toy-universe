@@ -315,7 +315,8 @@ fn mainLightContribution(point: vec3<f32>, normal: vec3<f32>) -> f32 {
     if camera.lightSettings.y < 0.5 || camera.settings.w < 0.5 {
         return 0.0;
     }
-    let direction = normalize(vec3<f32>(-0.45, 0.82, 0.6));
+    var direction = normalize(vec3<f32>(-0.45, 0.82, 0.6));
+    if camera.eye.w > 1.5 { direction = normalize(camera.hatchSettings.yzw - vec3<f32>(0.0, 1.2, 0.0)); }
     var direct = 0.66 * max(dot(normal, direction), 0.0);
     if camera.detailSettings.x > 0.5 && direct >= mainShadowContributionCutoff {
         direct *= softShadow(point + normal * 0.003, direction);
@@ -426,7 +427,33 @@ fn shadeSurface(hit: RayHit, direction: vec3<f32>, normal: vec3<f32>, material: 
         illumination = 0.9;
     }
     let viewRim = pow(1.0 - max(dot(normal, -direction), 0.0), 3.0) * 0.12;
-    return baseColor * (vec3<f32>(illumination) + overheadIllumination(hit.position, normal)) +
+    var hallwayLight = vec3<f32>(0.0);
+    if camera.eye.w > 1.5 {
+        for (var i = 0; i < 6; i += 1) {
+            for (var side = -1; side <= 1; side += 2) {
+                let bayZ = 5.0 - f32(i) * 2.0;
+                let source = vec3<f32>(f32(side) * 1.15, 2.84, bayZ);
+                let delta = source - hit.position;
+                let dist = max(length(delta), 0.05);
+                let diffuse = max(dot(normal, delta / dist), 0.0);
+                // Intersect the light ray with this fixture's actual slat plane.
+                // This models grille shadows only; other objects use the main shadow map.
+                var visibility = 1.0;
+                if hit.position.y < 2.62 && delta.y > 0.001 {
+                    let t = (2.62 - hit.position.y) / delta.y;
+                    let crossing = hit.position + delta * t;
+                    if t > 0.0 && t < 1.0 && abs(crossing.x - source.x) < 0.15 {
+                        for (var slat = 0; slat < 6; slat += 1) {
+                            let slatZ = bayZ - 0.5 + f32(slat) * 0.2;
+                            if abs(crossing.z - slatZ) < 0.0175 { visibility = 0.12; }
+                        }
+                    }
+                }
+                hallwayLight += vec3<f32>(1.0, 0.72, 0.40) * diffuse * visibility * 1.6 / (1.0 + 0.65 * dist * dist);
+            }
+        }
+    }
+    return baseColor * (vec3<f32>(illumination) + overheadIllumination(hit.position, normal) + hallwayLight) +
         vec3<f32>(viewRim) + emission;
 }
 

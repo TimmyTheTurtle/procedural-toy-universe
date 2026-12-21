@@ -91,7 +91,7 @@ fn meshFloorMain(@builtin(position) fragmentPosition: vec4<f32>) -> FloorOutput 
         output.color = vec4<f32>(direction * 0.5 + vec3<f32>(0.5), 1.0);
         return output;
     }
-    if direction.y < -0.0001 && camera.detailSettings.z > 0.5 {
+    if camera.eye.w < 1.5 && direction.y < -0.0001 && camera.detailSettings.z > 0.5 {
         let distance = -camera.eye.y / direction.y;
         if distance > 0.0 && distance < maximumWallDistance {
             var hit: RayHit;

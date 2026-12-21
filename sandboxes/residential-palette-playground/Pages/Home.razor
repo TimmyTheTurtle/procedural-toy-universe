@@ -23,6 +23,32 @@
         <aside class="panel palette-panel" aria-label="Room components">
             <p class="panel-eyebrow">ROOM BUILDING</p>
             <h2>Components</h2>
+            <label for="scene-choice">View</label>
+            <select id="scene-choice" value="@_scene" @onchange="ChangeScene" disabled="@(!_status.Ready)">
+                <option value="hallway">Residential hallway</option>
+                <option value="wall">Wall component</option>
+            </select>
+            @if (_scene == "hallway") {
+                <h2>Residential hallway</h2>
+                <p class="panel-copy">Explore a provisional six-bay corridor. Apartment doors are closed placeholders.</p>
+                <FluentButton Disabled="@(!_status.Ready)" OnClick="ToggleCamera">@(_firstPerson ? "Switch to orbit" : "Switch to first person")</FluentButton>
+                <fieldset class="settings">
+                    <legend>Main directional light</legend>
+                    <label class="checkbox-label"><input type="checkbox" checked="@_mainLight" @onchange="MainLightChanged" disabled="@(!_status.Ready)" /> Enable main light</label>
+                    <p class="panel-copy">Position sets the direction of the main light toward the corridor center.</p>
+                    <label for="main-x">X: @_mainX.ToString("0.0", CultureInfo.InvariantCulture)</label>
+                    <input id="main-x" type="range" min="-20" max="20" step="0.25" value="@_mainX.ToString(CultureInfo.InvariantCulture)" @oninput="MainXChanged" disabled="@(!_status.Ready || !_mainLight)" />
+                    <label for="main-y">Y: @_mainY.ToString("0.0", CultureInfo.InvariantCulture)</label>
+                    <input id="main-y" type="range" min="2" max="20" step="0.25" value="@_mainY.ToString(CultureInfo.InvariantCulture)" @oninput="MainYChanged" disabled="@(!_status.Ready || !_mainLight)" />
+                    <label for="main-z">Z: @_mainZ.ToString("0.0", CultureInfo.InvariantCulture)</label>
+                    <input id="main-z" type="range" min="-20" max="20" step="0.25" value="@_mainZ.ToString(CultureInfo.InvariantCulture)" @oninput="MainZChanged" disabled="@(!_status.Ready || !_mainLight)" />
+                </fieldset>
+                @if (_firstPerson) {
+                    <p class="panel-copy">Click the view and use W/A/S/D or arrow keys to walk; drag to look. On touch, drag to look and use these buttons to move.</p>
+                    <div class="button-row"><button @onclick="WalkForward">Forward</button><button @onclick="WalkBack">Back</button></div>
+                    <div class="button-row"><button @onclick="WalkLeft">Left</button><button @onclick="WalkRight">Right</button></div>
+                }
+            } else {
             <h2>Layered wall</h2>
             <p class="panel-copy">Inspect the frame, backing, service runs and removable facade.</p>
             <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(!_status.Ready)" OnClick="ToggleWall">@(_wallExploded ? "Reassemble" : "Explode wall")</FluentButton>
@@ -32,12 +58,18 @@
                 <label class="checkbox-label"><input type="checkbox" checked="@_light" disabled="@(!_status.Ready)" @onchange="SetLight" /> Angled light panel</label>
                 <label class="checkbox-label"><input type="checkbox" checked="@_services" disabled="@(!_status.Ready)" @onchange="SetServices" /> Service runs</label>
                 <label class="checkbox-label"><input type="checkbox" checked="@_accent" disabled="@(!_status.Ready)" @onchange="SetAccent" /> Accent strip</label>
+                <label class="checkbox-label"><input type="checkbox" checked="@_trim" disabled="@(!_status.Ready)" @onchange="SetTrim" /> Facade trim</label>
+                <label class="checkbox-label"><input type="checkbox" checked="@_vent" disabled="@(!_status.Ready)" @onchange="SetVent" /> Base ventilation grille</label>
+                <label class="checkbox-label"><input type="checkbox" checked="@_access" disabled="@(!_status.Ready)" @onchange="SetAccess" /> Access hatch</label>
+                <label class="checkbox-label"><input type="checkbox" checked="@_indicator" disabled="@(!_status.Ready)" @onchange="SetIndicator" /> Illuminated indicator</label>
+                <label class="checkbox-label"><input type="checkbox" checked="@_conduit" disabled="@(!_status.Ready)" @onchange="SetConduit" /> Surface conduit and clamps</label>
             </fieldset>
             <p class="panel-copy">The light panel glows visually; it does not yet illuminate nearby surfaces.</p>
+            }
         </aside>
         <section class="viewport" aria-label="Scene viewport">
             <canvas @ref="_canvas" class="webgpu-canvas" tabindex="0" aria-label="3D scene. Drag to orbit, right-drag to pan, scroll to zoom. On touch, drag to orbit and use two fingers to pan and zoom."></canvas>
-            <div class="render-info" aria-label="Rendering information">Triangles · shadow maps · @(_renderScale * 100)% resolution · @(_shadowSize) px shadows</div>
+            <div @ref="_metrics" class="render-info" aria-label="Rendering information">Waiting for rendered frame…</div>
             <details class="render-menu">
                 <summary>Graphics</summary>
                 <div class="panel tools-panel">
@@ -51,13 +83,14 @@
                     </select>
                 </div>
             </details>
-            <p class="controls-hint">Drag to orbit · Right-drag or Shift-drag to pan · Scroll to zoom · Touch: drag to orbit, two fingers to pan and zoom</p>
+            <p class="controls-hint">@(_firstPerson && _scene == "hallway" ? "Click view, W/A/S/D to walk · Drag to look · Touch: drag to look" : "Drag to orbit · Right-drag or Shift-drag to pan · Scroll to zoom · Touch: drag to orbit, two fingers to pan and zoom")</p>
         </section>
     </div>
 </main>
 
 @code {
     private ElementReference _canvas;
+    private ElementReference _metrics;
     private IJSObjectReference? _module;
     private DotNetObjectReference<Home>? _self;
     private RendererStatus _status = new() { Message = "Checking browser graphics support…" };
@@ -65,7 +98,11 @@
     private int _shadowSize = 512;
     private bool _modeInitialized;
     private bool _wallExploded;
-    private bool _light = true, _services = true, _accent = true;
+    private string _scene = "hallway";
+    private bool _firstPerson = true;
+    private bool _mainLight = true;
+    private double _mainX = -6.75, _mainY = 13.5, _mainZ = 9;
+    private bool _light = true, _services = true, _accent = true, _trim = true, _vent = true, _access, _indicator, _conduit;
 
     public sealed class RendererStatus { public bool Ready { get; set; } public string Message { get; set; } = ""; }
 
@@ -75,7 +112,7 @@
         try {
             _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/workbench.js");
             _self = DotNetObjectReference.Create(this);
-            _status = await _module.InvokeAsync<RendererStatus>("start", _canvas, _self);
+            _status = await _module.InvokeAsync<RendererStatus>("start", _canvas, _self, _metrics);
             await InitializeMode();
         } catch (JSException error) { _status = new() { Message = $"Graphics startup failed: {error.Message}" }; }
         await InvokeAsync(StateHasChanged);
@@ -100,16 +137,54 @@
         await _module.InvokeVoidAsync("setWallExploded", next);
         _wallExploded = next;
     }
+    private async Task ChangeScene(ChangeEventArgs e) {
+        if (_module is null || e.Value is not string scene || scene is not ("wall" or "hallway")) return;
+        await _module.InvokeVoidAsync("setSceneKind", scene);
+        _scene = scene; _firstPerson = scene == "hallway";
+    }
+    private async Task ToggleCamera() {
+        if (_module is null) return;
+        await _module.InvokeVoidAsync("setCameraMode", !_firstPerson);
+        _firstPerson = !_firstPerson;
+    }
+    private Task WalkForward() => Walk(1, 0);
+    private Task WalkBack() => Walk(-1, 0);
+    private Task WalkLeft() => Walk(0, -1);
+    private Task WalkRight() => Walk(0, 1);
+    private async Task Walk(int forward, int sideways) { if (_module is not null) await _module.InvokeVoidAsync("walkHallway", forward, sideways); }
+    private async Task MainLightChanged(ChangeEventArgs e) {
+        if (_module is null || e.Value is not bool enabled) return;
+        await _module.InvokeVoidAsync("setShaderFeature", "directionalLight", enabled); _mainLight = enabled;
+    }
+    private async Task SetMainAxis(ChangeEventArgs e, string axis) {
+        if (_module is null || !double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) return;
+        var x = axis == "x" ? value : _mainX; var y = axis == "y" ? value : _mainY; var z = axis == "z" ? value : _mainZ;
+        await _module.InvokeVoidAsync("setMainLightPosition", x, y, z);
+        _mainX = x; _mainY = y; _mainZ = z;
+    }
+    private Task MainXChanged(ChangeEventArgs e) => SetMainAxis(e, "x");
+    private Task MainYChanged(ChangeEventArgs e) => SetMainAxis(e, "y");
+    private Task MainZChanged(ChangeEventArgs e) => SetMainAxis(e, "z");
     private async Task SetComponent(string name, ChangeEventArgs e) {
         if (_module is null || e.Value is not bool enabled) return;
         await _module.InvokeVoidAsync("setWallOption", name, enabled);
         if (name == "light") _light = enabled;
         else if (name == "services") _services = enabled;
         else if (name == "accent") _accent = enabled;
+        else if (name == "trim") _trim = enabled;
+        else if (name == "vent") _vent = enabled;
+        else if (name == "access") _access = enabled;
+        else if (name == "indicator") _indicator = enabled;
+        else if (name == "conduit") _conduit = enabled;
     }
     private Task SetLight(ChangeEventArgs e) => SetComponent("light", e);
     private Task SetServices(ChangeEventArgs e) => SetComponent("services", e);
     private Task SetAccent(ChangeEventArgs e) => SetComponent("accent", e);
+    private Task SetTrim(ChangeEventArgs e) => SetComponent("trim", e);
+    private Task SetVent(ChangeEventArgs e) => SetComponent("vent", e);
+    private Task SetAccess(ChangeEventArgs e) => SetComponent("access", e);
+    private Task SetIndicator(ChangeEventArgs e) => SetComponent("indicator", e);
+    private Task SetConduit(ChangeEventArgs e) => SetComponent("conduit", e);
     private async Task SetRenderScale(ChangeEventArgs e) {
         if (_module is not null && double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) {
             await _module.InvokeVoidAsync("setRenderScale", value); _renderScale = value;

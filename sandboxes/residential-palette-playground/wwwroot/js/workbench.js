@@ -17,6 +17,8 @@ import {
 } from "./scene-model.js";
 import * as webgpu from "./webgpu-renderer.js";
 import { createWallAssembly } from "./wall-assembly.js";
+import { createMetricsOverlay } from "./render-metrics.js";
+import { createHallwayScene, moveHallwayCamera } from "./hallway-scene.js";
 
 const DRAG_THRESHOLD = 5;
 const CLICK_DELAY_MS = 500;
@@ -130,7 +132,7 @@ export class WorkbenchController {
 
     projectScene() {
         this.updateGrid();
-        if (this.visualizeWall) return { camera: this.camera, boxes: createWallAssembly(this.wallExploded, this.wallOptions) };
+        if (this.visualizeWall) return { camera: this.camera, hallway: this.sceneKind === "hallway", boxes: this.sceneKind === "hallway" ? createHallwayScene() : createWallAssembly(this.wallExploded, this.wallOptions) };
         const walls = this.model.walls.map((wall) =>
             wallBox(wall, wall.id === this.model.selectedId, false));
         if (this.preview) {
@@ -567,6 +569,13 @@ export class WorkbenchController {
             const { center, distance } = this.touchMetrics();
             const deltaX = center.x - gesture.lastCenter.x;
             const deltaY = center.y - gesture.lastCenter.y;
+            if (this.camera.firstPerson) {
+                moveHallwayCamera(this.camera, deltaY / 40, -deltaX / 40);
+                gesture.lastCenter = center;
+                gesture.lastDistance = distance;
+                this.redrawCamera();
+                return;
+            }
             panCameraInViewPlane(this.camera, deltaX, deltaY, this.canvas.getBoundingClientRect());
             this.camera.distance = Math.max(
                 this.camera.minDistance,
@@ -674,7 +683,7 @@ export class WorkbenchController {
             x: event.clientX,
             y: event.clientY,
             moved: false,
-            orbitPivot: pan ? undefined : getGroundOrbitPivot(
+            orbitPivot: pan || this.camera.firstPerson ? undefined : getGroundOrbitPivot(
                 this.camera, this.canvas.getBoundingClientRect(), event.clientX, event.clientY,
             ),
         };
@@ -702,7 +711,7 @@ export class WorkbenchController {
             const deltaY = event.clientY - this.drag.y;
             this.drag.x = event.clientX;
             this.drag.y = event.clientY;
-            if (this.drag.pan) {
+            if (this.drag.pan && !this.camera.firstPerson) {
                 panCameraOnConstructionPlane(this.camera, deltaX, deltaY, this.camera.distance * 0.002);
             } else {
                 this.camera.yaw -= deltaX * 0.008;
@@ -767,6 +776,7 @@ export class WorkbenchController {
             return;
         }
         event.preventDefault();
+        if (this.camera.firstPerson) return;
         this.commitPendingClicks();
         this.camera.distance = Math.max(
             this.camera.minDistance,
@@ -785,6 +795,7 @@ export class WorkbenchController {
             return;
         }
         event.preventDefault();
+        if (this.camera.firstPerson) return;
         // The last two pending clicks belong to the double-click.
         for (let index = 0; index < 2; index += 1) {
             const click = this.pendingClicks.pop();
@@ -801,6 +812,11 @@ export class WorkbenchController {
     }
 
     keyDown(event) {
+        if (this.camera.firstPerson && document.activeElement === this.canvas && !event.altKey && !event.ctrlKey && !event.metaKey) {
+            const moves = { w: [1, 0], s: [-1, 0], a: [0, -1], d: [0, 1], ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+            const movement = moves[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+            if (movement) { event.preventDefault(); moveHallwayCamera(this.camera, ...movement); this.redrawCamera(); return; }
+        }
         if (event.key === "Escape" && this.mode !== "select") {
             event.preventDefault();
             this.cancel();
@@ -827,6 +843,7 @@ export class WorkbenchController {
 }
 
 let controller;
+let metricsOverlay;
 
 function notify(dotNetReference, method, value) {
     dotNetReference.invokeMethodAsync(method, value).catch((error) => {
@@ -841,8 +858,11 @@ function requireController() {
     return controller;
 }
 
-export async function start(canvas, dotNetReference) {
+export async function start(canvas, dotNetReference, metricsElement) {
     controller?.dispose();
+    metricsOverlay?.dispose();
+    metricsOverlay = metricsElement ? createMetricsOverlay(metricsElement) : undefined;
+    webgpu.setFrameObserver(metricsOverlay ? frame => metricsOverlay.record(frame) : undefined);
     controller = new WorkbenchController(
         canvas,
         (state) => notify(dotNetReference, "OnEditorStateChanged", state),
@@ -852,10 +872,31 @@ export async function start(canvas, dotNetReference) {
         (timing) => notify(dotNetReference, "OnFrameTimingChanged", timing),
     );
     controller.visualizeWall = true;
+    controller.sceneKind = "hallway";
     controller.wallExploded = false;
-    controller.wallOptions = { light: true, services: true, accent: true };
-    controller.camera.distance = 6;
+    controller.wallOptions = { light: true, services: true, accent: true, trim: true, vent: true, access: false, indicator: false, conduit: false };
+    Object.assign(controller.camera, { firstPerson: true, target: [0, 1.65, 5.3], yaw: 0, pitch: 0, distance: 6 });
     return controller.start();
+}
+
+export function setSceneKind(kind) {
+    const active = requireController();
+    if (!["wall", "hallway"].includes(kind)) throw new RangeError("Unknown scene.");
+    active.sceneKind = kind;
+    Object.assign(active.camera, kind === "hallway" ? { firstPerson: true, target: [0, 1.65, 5.3], yaw: 0, pitch: 0, distance: 6 } : { firstPerson: false, target: [0, 1, 0], yaw: 0.72, pitch: 0.38, distance: 6 });
+    active.redraw();
+}
+export function setCameraMode(firstPerson) {
+    const active = requireController();
+    if (typeof firstPerson !== "boolean" || active.sceneKind !== "hallway") throw new TypeError("Camera mode requires the hallway.");
+    Object.assign(active.camera, firstPerson ? { firstPerson: true, target: [0, 1.65, 5.3], yaw: 0, pitch: 0, distance: 6 } : { firstPerson: false, target: [0, 1.3, 0], yaw: 0.72, pitch: 0.45, distance: 15 });
+    active.redrawCamera();
+}
+export function walkHallway(forward, sideways) {
+    const active = requireController();
+    if (!active.camera.firstPerson || !Number.isFinite(forward) || !Number.isFinite(sideways) || Math.abs(forward) > 1 || Math.abs(sideways) > 1) return;
+    moveHallwayCamera(active.camera, forward, sideways, 0.5);
+    active.redrawCamera();
 }
 
 export function setWallExploded(exploded) {
@@ -884,6 +925,7 @@ export function setUtilityArcEnabled(value) { requireController().setUtilityArcE
 export function setUtilityArcBrightness(value) { requireController().setUtilityArcBrightness(value); }
 export function setRenderScale(value) { requireController().renderer.setRenderScale(value); }
 export function setShadowResolution(value) { requireController().renderer.setShadowResolution(value); }
+export function setMainLightPosition(x, y, z) { requireController().renderer.setMainLightPosition(x, y, z); }
 export function setGreebleCount(value) { requireController().renderer.setGreebleCount(value); }
 export function getComparisonSettings() { return requireController().renderer.getComparisonSettings(); }
 export function runComparison() { return requireController().renderer.runComparison(); }
@@ -905,4 +947,7 @@ export function setProceduralPattern(enabled) { requireController().setProcedura
 export function stop() {
     controller?.dispose();
     controller = undefined;
+    webgpu.setFrameObserver(undefined);
+    metricsOverlay?.dispose();
+    metricsOverlay = undefined;
 }
