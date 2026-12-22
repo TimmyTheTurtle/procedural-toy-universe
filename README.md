@@ -42,6 +42,7 @@ Open the repository folder in VS Code with the .NET 10 SDK and the C# and C# Dev
 To add another standalone Blazor WebAssembly sandbox, copy an entry in [`.vscode/launch.json`](.vscode/launch.json), give it a unique name, and update `cwd`, `projectPath`, and `url` to match the new project's HTTP launch profile. Add its name to the compound if it should start with the others, and add a port label in [`.vscode/settings.json`](.vscode/settings.json) if remote forwarding is useful. Other project types need a suitable debugger configuration of their own.
 
 ## Design conversations and research
+- [Taris Apartments initiative](docs/TARIS_APARTMENTS.md) — context for the authored-component hallway and runtime compilation experiment.
 - [Architectural atmosphere and layered sci-fi spaces](research/architectural-atmosphere/README.md) — the visual reference, architectural components, expressive lighting, retrofits, and connected exploration.
 - [Semantic construction grammar](research/semantic-construction-grammar/README.md) — prior discussions of functional spaces, requirements, blueprints, and architectural history.
 - [GPU procedural reuse](research/gpu-procedural-reuse/README.md) — exploratory rendering and geometry research.
