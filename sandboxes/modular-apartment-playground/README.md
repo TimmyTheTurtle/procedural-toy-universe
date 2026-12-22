@@ -55,3 +55,7 @@ node --test sandboxes/modular-apartment-playground/tests/*.test.mjs
 The automated graphics-diagnostic and retry tests simulate insecure contexts, unavailable WebGPU, initialization failures, and device loss. They do not establish that every failure and recovery path has been exercised on an affected browser or device.
 
 The sandbox has its own GitHub Actions build-validation workflow. Publishing is separate and manual: run **Publish construction and rendering sandboxes** from the Actions tab. It deploys this app at `/construction-grammar/` and the [Rendering Sandbox](../rendering-playground/README.md) at `/rendering/`, with links from the Pages root. The repository's Settings → Pages → Build and deployment source must be set to **GitHub Actions**.
+
+## Future authored-palette integration
+
+The [Blender component handoff](../../research/residential-component-palette/HANDOFF.md) and [working format](../../research/residential-component-palette/FORMAT.md) describe an experimental geometry-and-metadata translation path that may support reusable editable pieces and nested assemblies. Future tests should preserve current free/grid placement and undo/redo, resolve the Y-up coordinate and pivot conversion, and use explicit validated optional connectors rather than inferring function from geometry. This does not change the current fixed-wall workbench or implement grammar/persistence.
