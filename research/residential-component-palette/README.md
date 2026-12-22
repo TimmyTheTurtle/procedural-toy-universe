@@ -8,7 +8,7 @@ Editable source research for clean, modular residential construction. The kit gr
 - [Working component format and translation plan](FORMAT.md) — preserve native mesh and mathematical geometry together, shape recipes, semantic metadata, coordinates, and staged adapter work for all three playgrounds.
 - [Rendering experiments backlog](RENDERING_EXPERIMENTS.md) — deferred repeated-detail hybrid rendering, optical comparison and GPU-reuse questions. Keep this work separate from authoring.
 
-**Important:** these documents describe the latest Blender authoring session, but the file committed on GitHub must be independently checked for the new scenes. The initial committed model contains only Wall Bay 01. See the handoff for how to verify and reconcile the source before merging.
+**Source verified (2026-12-22):** the current committed Blender file is the expanded palette, independently reopened in Blender 5.3.1 and verified byte-for-byte against the saved worktree source. See the handoff for the verification results, limitations, and local-worktree reconciliation. The original wall-bay-only revision remains in history.
 
 ## Editable authoring source
 
@@ -16,7 +16,7 @@ Open [wall-bay-01-pristine.blend](wall-bay-01-pristine.blend) in Blender, using 
 
 - Original bay: frame 1 assembled, frame 60 exploded inspection pose; approximately 2 m wide x 2.4 m high. Named collections distinguish visual/structural backing, demonstration conduits, facade, light, hardware and photography staging.
 - Later scene gallery and fit previews: see the [inventory](HANDOFF.md#model-inventory-from-the-authoring-session). All dimensions, roles, physical connections and support/service assumptions are provisional unless verified.
-- Native materials, editable mesh/curve data and modifiers, parent/collection hierarchy, and custom properties belong in the Blender source. No external source texture or linked Blender library was required for the initial commit; recheck the updated file.
+- Native materials, editable mesh/curve data and modifiers, parent/collection hierarchy, and custom properties belong in the Blender source. No linked Blender libraries or unpacked file-backed image dependencies were found in the updated source.
 - Preserve both source geometry and independent local mathematical shapes/transforms, retaining identity and physical definitions independently of appearance/renderer. Unknown semantics or geometry are explicit rather than fabricated.
 - Keep generated renders, backup files, compiled/exported runtime assets, and temporary recovery/staging files out of the repository. The .blend is editable source, not a compiled asset.
 
