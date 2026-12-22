@@ -1,31 +1,34 @@
 # Residential Component Palette — Blender authoring experiment
 
-This is the editable authoring work for the first pristine residential wall bay. It is separate from the runtime playground in `sandboxes/residential-palette-playground/` and is not a decision about the core engine, renderer, or component schema.
+Editable source research for clean, modular residential construction. The kit grew from one pristine wall bay into a palette of different walls, detachable fixtures, constant-section ribs, floor cassettes, end windows, and a standard/double-wide hallway fit experiment. It is separate from the runtime [Residential Palette Playground](../../sandboxes/residential-palette-playground/README.md). It is not a core engine, renderer, or permanent component schema decision.
 
-## Authoring source
+## Start here
 
-Open [wall-bay-01-pristine.blend](wall-bay-01-pristine.blend) in Blender. Keep this repository copy as the working model.
+- [Engineering handoff](HANDOFF.md) — user decisions, scene/asset inventory, save/sync status, next actions and Christmas merge gate.
+- [Working component format and translation plan](FORMAT.md) — preserve native mesh and mathematical geometry together, shape recipes, semantic metadata, coordinates, and staged adapter work for all three playgrounds.
+- [Rendering experiments backlog](RENDERING_EXPERIMENTS.md) — deferred repeated-detail hybrid rendering, optical comparison and GPU-reuse questions. Keep this work separate from authoring.
 
-- Frame 1: assembled wall bay.
-- Frame 60: exploded inspection pose of the same parts.
-- Named component collections group structural backing, concealed services, facade, slatted lighting, and hardware. Photography staging is separate from component geometry.
-- Nominal dimensions are approximately 2 m wide by 2.4 m high; this is a provisional design, not a dimensional standard.
-- Materials, geometry, modifiers, pipe curves, lights, and basic assembly custom properties are stored in the file; no external source textures or linked Blender libraries are required. The render output path is relative to this project.
+**Important:** these documents describe the latest Blender authoring session, but the file committed on GitHub must be independently checked for the new scenes. The initial committed model contains only Wall Bay 01. See the handoff for how to verify and reconcile the source before merging.
 
-The Blender file is an editable source artifact, not a compiled asset. Keep generated images, backup files, and runtime exports out of the repository.
+## Editable authoring source
 
-## Next exploratory work
+Open [wall-bay-01-pristine.blend](wall-bay-01-pristine.blend) in Blender, using the repository copy as the working model. The historical filename is retained for continuity.
 
-Work on the visual components and their metadata, beginning with an individual wall cladding panel. Identify independently meaningful parts, assign semantic roles and mathematical/parametric construction descriptions where they are known, and explicitly flag unclassified parts or unknown geometry recipes. Do not assume a tessellated mesh's primitive intent.
-
-Explore metadata in the Blender file itself (custom properties, hierarchy and eventually explicit connector objects). Treat possible shape recipes, identifiers, and schemas as provisional until reviewed. Keep the geometry definition distinct from any future rendering representation and keep visual styling distinct from construction semantics.
-
-Blender-to-runtime import/export, hybrid rendering experiments, additional component families, and a permanent schema are deferred. No runtime code is changed by this source commit.
+- Original bay: frame 1 assembled, frame 60 exploded inspection pose; approximately 2 m wide x 2.4 m high. Named collections distinguish visual/structural backing, demonstration conduits, facade, light, hardware and photography staging.
+- Later scene gallery and fit previews: see the [inventory](HANDOFF.md#model-inventory-from-the-authoring-session). All dimensions, roles, physical connections and support/service assumptions are provisional unless verified.
+- Native materials, editable mesh/curve data and modifiers, parent/collection hierarchy, and custom properties belong in the Blender source. No external source texture or linked Blender library was required for the initial commit; recheck the updated file.
+- Preserve both source geometry and independent local mathematical shapes/transforms, retaining identity and physical definitions independently of appearance/renderer. Unknown semantics or geometry are explicit rather than fabricated.
+- Keep generated renders, backup files, compiled/exported runtime assets, and temporary recovery/staging files out of the repository. The .blend is editable source, not a compiled asset.
 
 ## Project context
 
+- [Architecture](../../docs/ARCHITECTURE.md)
 - [Architectural atmosphere](../architectural-atmosphere/README.md)
 - [Semantic construction grammar](../semantic-construction-grammar/README.md)
 - [GPU procedural reuse](../gpu-procedural-reuse/README.md)
+- [Rendering Sandbox](../../sandboxes/rendering-playground/README.md)
 - [Residential Palette Playground](../../sandboxes/residential-palette-playground/README.md)
+- [Construction Grammar Sandbox](../../sandboxes/modular-apartment-playground/README.md)
 - [Asset policy](../../docs/ASSET_POLICY.md)
+
+No runtime import/export or sandbox code change is included in this authoring handoff. Future work should be explicitly scoped, verified in incremental experiments, and keep source data and rendering technique independent.
