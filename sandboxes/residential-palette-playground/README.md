@@ -60,3 +60,7 @@ dotnet build sandboxes/residential-palette-playground/ResidentialPalettePlaygrou
 ```
 
 The tests include inherited rendering and input checks as well as a check that construction walls produce the shadow mesh. They do not establish that future palette or apartment capabilities exist. Browser and GPU testing remain necessary to verify the visual experience.
+
+## Authored component palette handoff
+
+The editable [Blender research source](../../research/residential-component-palette/README.md) explores five wall bays, detachable luminaires, profile-extruded ribs, floor cassettes and end windows. Use the [engineering handoff](../../research/residential-component-palette/HANDOFF.md) and [working component format](../../research/residential-component-palette/FORMAT.md) for a future staged importer/adapter, beginning with a validated single wall/fixture. Keep authored mesh, mathematical shape, transforms, semantic metadata, appearance, and placement distinct. This is not a live importer, a change to the existing single-scene renderer, or completion of intelligent palettes.

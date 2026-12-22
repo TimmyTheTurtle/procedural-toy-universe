@@ -1,0 +1,5 @@
+# Blender backup files and generated outputs; keep the editable .blend source.
+*.blend[0-9]*
+/renders/
+/exports/
+/.cache/

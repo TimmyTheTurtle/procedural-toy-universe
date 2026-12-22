@@ -125,3 +125,7 @@ dotnet build sandboxes/rendering-playground/RenderingPlayground.csproj --configu
 ```
 
 The renderer diagnostics tests simulate failure modes; they do not establish that every browser or device has been tested. See the [rendering-reuse research notes](../../research/gpu-procedural-reuse/README.md) for the current questions and non-decisions.
+
+## Authored component translation research
+
+The [Blender palette handoff](../../research/residential-component-palette/HANDOFF.md) and [provisional component format](../../research/residential-component-palette/FORMAT.md) describe a future isolated test of rendering the same authored geometric recipe using multiple techniques. The [separate rendering experiment backlog](../../research/residential-component-palette/RENDERING_EXPERIMENTS.md) includes depth-correct triangle/analytic repeated louver detail and matched optical/performance comparisons. None is implemented by the authoring branch; retain the existing benchmark modes and do not select a final renderer.
