@@ -163,6 +163,14 @@ This is the durable record of consequential project decisions and the important 
 - **Context and rationale:** The user wants to prepare for generated rooms and intelligent palettes without switching scenes when changing renderer. The current scene is a temporary non-editable wall sample; this does not decide the core project stack or implement room generation.
 - **References:** [Residential Palette Playground](../sandboxes/residential-palette-playground/README.md); user-approved discussion.
 
+### D-021 — Preserve native geometry and mathematical shape recipes for Blender-authored components
+
+- **Date:** 2026-12-21
+- **Status:** Accepted authoring direction; precise recipe and interchange schemas remain exploratory.
+- **Decision:** Retain the original editable mesh/curve and modifiers alongside a separate mathematical description of basic shapes and transforms where known. Prefer constant-section profile extrusions with length/end-cut variations for applicable manufactured components, and keep detachable modules such as surface luminaires independent of walls. Keep semantic/function/attachment data and appearance distinct from geometric recipes and rendering representations. Unresolved parts and illustrative services do not require invented purposes.
+- **Context and rationale:** The owner wants detailed pristine construction in Blender that can be converted into forms useful to the project's different playgrounds without sacrificing native source or the ability to compose, reshape and render components differently. The Blender authoring exercise is a test of this direction; it does not settle a core schema, renderer, manufacturing specification, service network, or runtime import pipeline.
+- **References:** [Residential palette engineering handoff](../research/residential-component-palette/HANDOFF.md); [working component format](../research/residential-component-palette/FORMAT.md); [open questions](OPEN_QUESTIONS.md). D-020 remains unchanged.
+
 ## Updating this record
 
 - Give each consequential decision a stable `D-NNN` ID; do not reuse IDs.
