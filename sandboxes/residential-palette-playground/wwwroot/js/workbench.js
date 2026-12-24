@@ -18,7 +18,8 @@ import {
 import * as webgpu from "./webgpu-renderer.js";
 import { createWallAssembly } from "./wall-assembly.js";
 import { createMetricsOverlay } from "./render-metrics.js";
-import { createHallwayScene, moveHallwayCamera } from "./hallway-scene.js";
+import { moveHallwayCamera } from "./hallway-scene.js";
+import { createHallwayRenderScene } from "./hallway-render-scene.js";
 
 const DRAG_THRESHOLD = 5;
 const CLICK_DELAY_MS = 500;
@@ -68,6 +69,12 @@ export class WorkbenchController {
         this.gridBoxes = [];
         this.lastSnapshot = "";
         this.renderMode = "triangles";
+        this.hallwayControls = {
+            localLightEnabled: [true, true],
+            localLightOffset: 0,
+            occluderEnabled: true,
+            occluderOffset: 0,
+        };
         this.feedback = "Choose Place wall, or click a wall to select it.";
         this.handlers = {
             pointerdown: (event) => this.pointerDown(event),
@@ -132,13 +139,54 @@ export class WorkbenchController {
 
     projectScene() {
         this.updateGrid();
-        if (this.visualizeWall) return { camera: this.camera, hallway: this.sceneKind === "hallway", boxes: this.sceneKind === "hallway" ? createHallwayScene() : createWallAssembly(this.wallExploded, this.wallOptions) };
+        if (this.visualizeWall) {
+            if (this.sceneKind === "hallway") {
+                return {
+                    camera: this.camera,
+                    hallway: true,
+                    ...createHallwayRenderScene(this.hallwayControls),
+                };
+            }
+            return {
+                camera: this.camera,
+                hallway: false,
+                boxes: createWallAssembly(this.wallExploded, this.wallOptions),
+            };
+        }
         const walls = this.model.walls.map((wall) =>
             wallBox(wall, wall.id === this.model.selectedId, false));
         if (this.preview) {
             walls.push(wallBox(this.preview, false, true));
         }
         return { camera: this.camera, boxes: [...this.gridBoxes, ...walls] };
+    }
+
+    setHallwayLightEnabled(index, enabled) {
+        if (!Number.isInteger(index) || index < 0 || index > 1 ||
+            typeof enabled !== "boolean") {
+            throw new TypeError("Hallway local light controls require an index and boolean state.");
+        }
+        this.hallwayControls.localLightEnabled = this.hallwayControls.localLightEnabled
+            .map((current, lightIndex) => lightIndex === index ? enabled : current);
+        this.redraw();
+    }
+
+    setHallwayLightOffset(value) {
+        this.hallwayControls.localLightOffset = numberFromInput(value, "Hallway light offset");
+        this.redraw();
+    }
+
+    setHallwayOccluderEnabled(enabled) {
+        if (typeof enabled !== "boolean") {
+            throw new TypeError("Hallway occluder state must be a boolean.");
+        }
+        this.hallwayControls.occluderEnabled = enabled;
+        this.redraw();
+    }
+
+    setHallwayOccluderOffset(value) {
+        this.hallwayControls.occluderOffset = numberFromInput(value, "Hallway occluder offset");
+        this.redraw();
     }
 
     redraw() {
@@ -432,8 +480,9 @@ export class WorkbenchController {
         }
         this.feedback = mode === "triangles" ? "Triangle-mesh scene active." :
             mode === "utility" ? "Ray-marched maintenance bay active: SDF wall, panel, pipes, floor, and lights." :
+            mode === "hallway" ? "Authored hallway triangle and shadow-map diagnostic active." :
             `${mode === "raymarch" ? "Ray-marched" : "Triangle + shadow-map"} hatch comparison active: flush left, recessed right; construction edits remain in triangle mode.`;
-        this.publish();
+        this.redraw();
         return source;
     }
 
@@ -884,7 +933,7 @@ export function setSceneKind(kind) {
     if (!["wall", "hallway"].includes(kind)) throw new RangeError("Unknown scene.");
     active.sceneKind = kind;
     Object.assign(active.camera, kind === "hallway" ? { firstPerson: true, target: [0, 1.65, 5.3], yaw: 0, pitch: 0, distance: 6 } : { firstPerson: false, target: [0, 1, 0], yaw: 0.72, pitch: 0.38, distance: 6 });
-    active.redraw();
+    active.publish();
 }
 export function setCameraMode(firstPerson) {
     const active = requireController();
@@ -926,6 +975,10 @@ export function setUtilityArcBrightness(value) { requireController().setUtilityA
 export function setRenderScale(value) { requireController().renderer.setRenderScale(value); }
 export function setShadowResolution(value) { requireController().renderer.setShadowResolution(value); }
 export function setMainLightPosition(x, y, z) { requireController().renderer.setMainLightPosition(x, y, z); }
+export function setHallwayLightEnabled(index, enabled) { requireController().setHallwayLightEnabled(index, enabled); }
+export function setHallwayLightOffset(value) { requireController().setHallwayLightOffset(value); }
+export function setHallwayOccluderEnabled(enabled) { requireController().setHallwayOccluderEnabled(enabled); }
+export function setHallwayOccluderOffset(value) { requireController().setHallwayOccluderOffset(value); }
 export function setGreebleCount(value) { requireController().renderer.setGreebleCount(value); }
 export function getComparisonSettings() { return requireController().renderer.getComparisonSettings(); }
 export function runComparison() { return requireController().renderer.runComparison(); }

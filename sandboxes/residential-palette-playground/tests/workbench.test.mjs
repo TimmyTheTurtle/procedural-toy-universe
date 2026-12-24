@@ -67,6 +67,39 @@ test("matching triangle reference mode preserves editable construction and refer
     assert.equal(JSON.stringify(controller.model.walls), walls);
 });
 
+test("hallway controls change only the diagnostic light and occluder state", async (t) => {
+    const { controller, renderer } = await setup(t);
+    controller.visualizeWall = true;
+    controller.sceneKind = "hallway";
+    controller.redraw();
+    const initial = renderer.scene;
+    assert.equal(initial.lights.length, 2);
+    assert.equal(initial.diagnostic, true);
+
+    controller.setHallwayLightEnabled(1, false);
+    assert.equal(renderer.scene.lights[1].enabled, false);
+    assert.equal(renderer.scene.geometryRevision, initial.geometryRevision);
+    controller.setHallwayLightOffset(0.2);
+    assert.notDeepEqual(renderer.scene.lights[0].position, initial.lights[0].position);
+    assert.equal(renderer.scene.geometryRevision, initial.geometryRevision);
+    controller.setHallwayOccluderOffset(0.25);
+    assert.notEqual(renderer.scene.geometryRevision, initial.geometryRevision);
+    controller.setHallwayOccluderEnabled(false);
+    assert.equal(renderer.scene.instances.some(({ id }) => id === "temporary-occluder"), false);
+});
+
+test("renderer mode switches apply the scene only after the matching pipeline is selected", async (t) => {
+    const { controller, renderer } = await setup(t);
+    controller.visualizeWall = true;
+    controller.sceneKind = "hallway";
+    await controller.setRenderMode("hallway");
+    assert.ok(renderer.scene.vertices);
+    controller.sceneKind = "wall";
+    await controller.setRenderMode("reference");
+    assert.equal(renderer.scene.vertices, undefined);
+    assert.ok(renderer.scene.boxes.length > 0);
+});
+
 async function setup(t) {
     const canvas = new FakeCanvas();
     const renderer = new FakeRenderer();

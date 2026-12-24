@@ -22,6 +22,11 @@ const renderModes = {
         vertexEntry: "meshVertexMain",
         fragmentEntry: "meshFragmentMain",
     },
+    hallway: {
+        shaderPath: "../shaders/hallway-triangle-shadow.wgsl",
+        vertexEntry: "hallwayVertexMain",
+        fragmentEntry: "hallwayFragmentMain",
+    },
 };
 
 const faceDefinitions = [
@@ -78,7 +83,7 @@ let greebleCount = 0;
 let referenceResources;
 let referenceGeometryDirty = true;
 let benchmarkRunning = false;
-let shadowPassCounts = [0, 0];
+let shadowPassCounts = [0, 0, 0];
 const defaultShaderSources = {};
 const activeShaderSources = {};
 const pipelines = {};
@@ -114,8 +119,16 @@ const shaderFeatures = {
         hatchClutter: false,
         lightFlicker: false,
     },
+    hallway: {
+        directionalLight: true,
+        shadows: true,
+    },
 };
 shaderFeatures.reference = shaderFeatures.raymarch;
+
+function usesMeshShadows(mode) {
+    return mode === "reference" || mode === "hallway";
+}
 
 function messageFor(error) {
     return error instanceof Error ? error.message : String(error);
@@ -257,7 +270,7 @@ async function createPipeline(format, source, mode = renderMode) {
         module: shaderModule,
         entryPoint: config.vertexEntry,
     };
-    if (mode === "reference") {
+    if (usesMeshShadows(mode)) {
         vertex.buffers = [{
             arrayStride: REFERENCE_VERTEX_STRIDE * 4,
             attributes: [
@@ -300,6 +313,20 @@ async function createPipeline(format, source, mode = renderMode) {
                 depthCompare: "less",
             },
         });
+        if (usesMeshShadows(mode)) {
+            shadowPipeline = await device.createRenderPipelineAsync({
+                layout: "auto",
+                vertex: {
+                    ...vertex,
+                    entryPoint: mode === "hallway" ? "hallwayShadowVertexMain" : "shadowVertexMain",
+                },
+                primitive: { topology: "triangle-list", cullMode: "none" },
+                depthStencil: {
+                    format: "depth32float", depthWriteEnabled: true, depthCompare: "less",
+                    depthBias: 2, depthBiasSlopeScale: 1,
+                },
+            });
+        }
         if (mode === "reference") {
             floorPipeline = await device.createRenderPipelineAsync({
                 layout: "auto",
@@ -307,15 +334,6 @@ async function createPipeline(format, source, mode = renderMode) {
                 fragment: { module: shaderModule, entryPoint: "meshFloorMain", targets: [{ format }] },
                 primitive: { topology: "triangle-list" },
                 depthStencil: { format: "depth24plus", depthWriteEnabled: true, depthCompare: "less-equal" },
-            });
-            shadowPipeline = await device.createRenderPipelineAsync({
-                layout: "auto",
-                vertex: { ...vertex, entryPoint: "shadowVertexMain" },
-                primitive: { topology: "triangle-list", cullMode: "none" },
-                depthStencil: {
-                    format: "depth32float", depthWriteEnabled: true, depthCompare: "less",
-                    depthBias: 2, depthBiasSlopeScale: 1,
-                },
             });
         }
     } catch (error) {
@@ -330,33 +348,48 @@ async function createPipeline(format, source, mode = renderMode) {
     return { main: candidatePipeline, floor: floorPipeline, shadow: shadowPipeline };
 }
 
-function createBindGroup(targetPipeline = pipeline) {
+function createBindGroup(targetPipeline = pipeline, mode = renderMode) {
     const main = device.createBindGroup({
         layout: targetPipeline.main.getBindGroupLayout(0),
         entries: [{ binding: 0, resource: { buffer: uniformBuffer } }],
     });
-    if (!targetPipeline.floor) return { main };
+    if (!targetPipeline.shadow) return { main };
     ensureReferenceResources();
     const resources = referenceResources;
-    const mapEntries = [
-        { binding: 0, resource: { buffer: resources.settings } },
-        { binding: 1, resource: resources.maps[0].createView() },
-        { binding: 2, resource: resources.maps[1].createView() },
-        { binding: 3, resource: resources.sampler },
-    ];
-    return {
+    const mapEntries = mode === "hallway"
+        ? [
+            { binding: 0, resource: { buffer: resources.settings } },
+            { binding: 1, resource: resources.maps[0].createView() },
+            { binding: 2, resource: resources.maps[1].createView() },
+            { binding: 3, resource: resources.maps[2].createView() },
+            { binding: 4, resource: resources.sampler },
+            { binding: 5, resource: { buffer: resources.materialBuffer } },
+        ]
+        : [
+            { binding: 0, resource: { buffer: resources.settings } },
+            { binding: 1, resource: resources.maps[0].createView() },
+            { binding: 2, resource: resources.maps[1].createView() },
+            { binding: 3, resource: resources.sampler },
+        ];
+    const groups = {
         main,
-        floor: device.createBindGroup({
-            layout: targetPipeline.floor.getBindGroupLayout(0),
-            entries: [{ binding: 0, resource: { buffer: uniformBuffer } }],
-        }),
         maps: device.createBindGroup({ layout: targetPipeline.main.getBindGroupLayout(1), entries: mapEntries }),
-        floorMaps: device.createBindGroup({ layout: targetPipeline.floor.getBindGroupLayout(1), entries: mapEntries }),
         shadows: resources.lightBuffers.map((buffer) => device.createBindGroup({
             layout: targetPipeline.shadow.getBindGroupLayout(0),
             entries: [{ binding: 0, resource: { buffer } }],
         })),
     };
+    if (mode === "reference") {
+        groups.floor = device.createBindGroup({
+            layout: targetPipeline.floor.getBindGroupLayout(0),
+            entries: [{ binding: 0, resource: { buffer: uniformBuffer } }],
+        });
+        groups.floorMaps = device.createBindGroup({
+            layout: targetPipeline.floor.getBindGroupLayout(1),
+            entries: mapEntries,
+        });
+    }
+    return groups;
 }
 
 function ensureReferenceResources() {
@@ -365,16 +398,20 @@ function ensureReferenceResources() {
         throw new RangeError("Shadow map resolution exceeds this device's texture limit.");
     }
     referenceResources = {
-        settings: device.createBuffer({ size: 144, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
-        lightBuffers: [0, 1].map(() => device.createBuffer({
+        settings: device.createBuffer({ size: 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+        lightBuffers: [0, 1, 2].map(() => device.createBuffer({
             size: 224, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         })),
-        maps: [0, 1].map(() => device.createTexture({
+        maps: [0, 1, 2].map(() => device.createTexture({
             size: [shadowResolution, shadowResolution], format: "depth32float",
             usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
         })),
         sampler: device.createSampler({ compare: "less-equal", magFilter: "linear", minFilter: "linear" }),
-        keys: [null, null],
+        materialBuffer: device.createBuffer({
+            size: 16 * 48,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        }),
+        keys: [null, null, null],
         buffers: [],
         counts: [],
     };
@@ -394,16 +431,85 @@ export function createConstructionShadowVertices(sceneData) {
     return vertices;
 }
 
+export function validateHallwayRenderSceneData(sceneData) {
+    if (!(sceneData.vertices instanceof Float32Array) ||
+        sceneData.vertices.length === 0 ||
+        sceneData.vertices.length % REFERENCE_VERTEX_STRIDE !== 0) {
+        throw new Error("The hallway diagnostic supplied invalid triangle data.");
+    }
+    if (!Array.isArray(sceneData.materials) || sceneData.materials.length === 0 ||
+        sceneData.materials.length > 16) {
+        throw new Error("The hallway diagnostic supplied invalid material data.");
+    }
+    for (const material of sceneData.materials) {
+        if (!Array.isArray(material.baseColor) || material.baseColor.length !== 4 ||
+            !Array.isArray(material.emission) || material.emission.length !== 3 ||
+            ![...material.baseColor, ...material.emission,
+                material.roughness, material.metallic, material.emissionStrength].every(Number.isFinite)) {
+            throw new Error(`Hallway material ${material.name ?? "(unknown)"} is invalid.`);
+        }
+    }
+    for (let offset = 0; offset < sceneData.vertices.length; offset += REFERENCE_VERTEX_STRIDE) {
+        const vertex = sceneData.vertices.subarray(offset, offset + REFERENCE_VERTEX_STRIDE);
+        if (!vertex.every(Number.isFinite)) {
+            throw new Error(`Hallway vertex ${offset / REFERENCE_VERTEX_STRIDE} contains a non-finite value.`);
+        }
+        const materialIndex = vertex[6];
+        if (!Number.isInteger(materialIndex) || materialIndex < 0 ||
+            materialIndex >= sceneData.materials.length) {
+            throw new Error(`Hallway vertex references unknown material ${materialIndex}.`);
+        }
+        if (Math.hypot(vertex[3], vertex[4], vertex[5]) < 1e-6) {
+            throw new Error(`Hallway vertex ${offset / REFERENCE_VERTEX_STRIDE} has no normal.`);
+        }
+    }
+    if (!Array.isArray(sceneData.lights) || sceneData.lights.length !== 2) {
+        throw new Error("The hallway diagnostic must provide exactly two local light records.");
+    }
+    for (const light of sceneData.lights) {
+        if (typeof light.id !== "string" ||
+            !Array.isArray(light.position) || light.position.length !== 3 ||
+            !Array.isArray(light.target) || light.target.length !== 3 ||
+            ![...light.position, ...light.target, light.intensity].every(Number.isFinite) ||
+            light.intensity <= 0 || typeof light.enabled !== "boolean") {
+            throw new Error(`Hallway light ${light.id ?? "(unknown)"} is invalid.`);
+        }
+    }
+}
+
 function uploadReference() {
     ensureReferenceResources();
+    if (renderMode === "hallway") {
+        validateHallwayRenderSceneData(scene);
+    }
     if (!referenceGeometryDirty) return;
-    const vertices = createConstructionShadowVertices(scene);
-    const staticVertices = [];
-    for (let offset = 0; offset < vertices.length; offset += REFERENCE_VERTEX_STRIDE) {
-        if (vertices[offset + 7] === 0) staticVertices.push(...vertices.subarray(offset, offset + REFERENCE_VERTEX_STRIDE));
+    let arrays;
+    if (renderMode === "hallway") {
+        const materialData = new Float32Array(16 * 12);
+        scene.materials.forEach((material, index) => {
+            const offset = index * 12;
+            materialData.set(material.baseColor, offset);
+            materialData.set([
+                material.roughness,
+                material.metallic,
+                material.emissionStrength,
+                0,
+            ], offset + 4);
+            materialData.set([...material.emission, 1], offset + 8);
+        });
+        device.queue.writeBuffer(referenceResources.materialBuffer, 0, materialData);
+        arrays = [scene.vertices];
+    } else {
+        const vertices = createConstructionShadowVertices(scene);
+        const staticVertices = [];
+        for (let offset = 0; offset < vertices.length; offset += REFERENCE_VERTEX_STRIDE) {
+            if (vertices[offset + 7] === 0) {
+                staticVertices.push(...vertices.subarray(offset, offset + REFERENCE_VERTEX_STRIDE));
+            }
+        }
+        arrays = [vertices, new Float32Array(staticVertices)];
     }
     referenceResources.buffers.forEach((buffer) => buffer.destroy());
-    const arrays = [vertices, new Float32Array(staticVertices)];
     referenceResources.buffers = arrays.map((array) => {
         const buffer = device.createBuffer({
             size: Math.max(4, array.byteLength), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
@@ -412,11 +518,11 @@ function uploadReference() {
         return buffer;
     });
     referenceResources.counts = arrays.map((array) => array.length / REFERENCE_VERTEX_STRIDE);
-    referenceResources.keys = [null, null];
+    referenceResources.keys = [null, null, null];
     referenceGeometryDirty = false;
 }
 
-async function createScopedBindGroup(targetPipeline) {
+async function createScopedBindGroup(targetPipeline, mode = renderMode) {
     const activeDevice = device;
     const usesErrorScopes = typeof activeDevice.pushErrorScope === "function" &&
         typeof activeDevice.popErrorScope === "function";
@@ -426,7 +532,7 @@ async function createScopedBindGroup(targetPipeline) {
 
     let nextBindGroup;
     try {
-        nextBindGroup = createBindGroup(targetPipeline);
+        nextBindGroup = createBindGroup(targetPipeline, mode);
     } catch (error) {
         const validationError = usesErrorScopes ? await activeDevice.popErrorScope() : undefined;
         throw validationError ?? error;
@@ -448,7 +554,9 @@ function createVertexBuffer() {
 }
 
 function uploadScene() {
-    const vertices = createSceneVertices(scene);
+    const vertices = scene.hallway && scene.vertices
+        ? new Float32Array()
+        : createSceneVertices(scene);
     vertexCount = vertices.length / vertexStride;
     if (vertices.byteLength > vertexCapacity) {
         vertexBuffer?.destroy();
@@ -519,6 +627,10 @@ function orthographic(size, near, far) {
 function updateShadowMaps(encoder) {
     uploadReference();
     const resources = referenceResources;
+    if (renderMode === "hallway") {
+        updateHallwayShadowMaps(encoder, resources);
+        return;
+    }
     const offset = Math.sin(lightPhase) * 0.32;
     const target = [0, 1.2, 0];
     const direction = scene.hallway ? normalize(mainLightPosition.map((v, i) => v - target[i])) : normalize([-0.45, 0.82, 0.6]);
@@ -563,6 +675,77 @@ function updateShadowMaps(encoder) {
     }
 }
 
+function updateHallwayShadowMaps(encoder, resources) {
+    const target = [0, 1.2, 0];
+    const direction = normalize(mainLightPosition.map((value, axis) => value - target[axis]));
+    const matrices = [
+        multiplyMatrices(
+            orthographic(8, 0.1, 30),
+            lookAt(target.map((value, axis) => value + direction[axis] * 15), target),
+        ),
+    ];
+    const lights = scene.lights;
+    for (const light of lights) {
+        matrices.push(multiplyMatrices(
+            perspective(170 * Math.PI / 180, 1, 0.015, 32),
+            lookAt(light.position, light.target),
+        ));
+    }
+
+    const features = shaderFeatures.hallway;
+    const settings = new Float32Array(64);
+    settings.set(matrices[0], 0);
+    settings.set(matrices[1], 16);
+    settings.set(matrices[2], 32);
+    settings.set([...lights[0].position, lights[0].intensity], 48);
+    settings.set([...lights[1].position, lights[1].intensity], 52);
+    settings[56] = shadowResolution;
+    settings.set([
+        features.directionalLight ? 1 : 0,
+        lights[0].enabled ? 1 : 0,
+        lights[1].enabled ? 1 : 0,
+        features.shadows ? 1 : 0,
+    ], 60);
+    device.queue.writeBuffer(resources.settings, 0, settings);
+
+    const enabled = [
+        features.directionalLight && features.shadows,
+        lights[0].enabled && features.shadows,
+        lights[1].enabled && features.shadows,
+    ];
+    const keys = [
+        JSON.stringify([mainLightPosition, features.directionalLight, features.shadows]),
+        JSON.stringify([lights[0].position, lights[0].target, lights[0].enabled]),
+        JSON.stringify([lights[1].position, lights[1].target, lights[1].enabled]),
+    ];
+    for (let index = 0; index < matrices.length; index += 1) {
+        if (!enabled[index]) {
+            resources.keys[index] = null;
+            continue;
+        }
+        if (resources.keys[index] === keys[index]) continue;
+        const lightUniforms = new Float32Array(56);
+        lightUniforms.set(matrices[index]);
+        device.queue.writeBuffer(resources.lightBuffers[index], 0, lightUniforms);
+        const pass = encoder.beginRenderPass({
+            colorAttachments: [],
+            depthStencilAttachment: {
+                view: resources.maps[index].createView(),
+                depthClearValue: 1,
+                depthLoadOp: "clear",
+                depthStoreOp: "store",
+            },
+        });
+        pass.setPipeline(pipeline.shadow);
+        pass.setBindGroup(0, bindGroup.shadows[index]);
+        pass.setVertexBuffer(0, resources.buffers[0]);
+        pass.draw(resources.counts[0]);
+        pass.end();
+        resources.keys[index] = keys[index];
+        shadowPassCounts[index] += 1;
+    }
+}
+
 function multiplyMatrices(left, right) {
     const result = new Float32Array(16);
 
@@ -599,6 +782,13 @@ function updateCameraUniform() {
         uniforms[19] = features.slots ? 1 : 0;
         uniforms[20] = features.edgeSmoothing ? 1 : 0;
         uniforms[21] = features.fakeDepth ? 1 : 0;
+    } else if (renderMode === "hallway") {
+        uniforms.set([...frame.eye, 0], 16);
+        uniforms.set([canvas.width, canvas.height, canvas.width / canvas.height, 0], 20);
+        const target = [0, 1.2, 0];
+        const mainDirection = normalize(mainLightPosition.map((value, axis) => value - target[axis]));
+        uniforms.set([...mainDirection, 0], 24);
+        uniforms.set([lightSize, shaderFeatures.hallway.shadows ? 1 : 0, 0, 0], 28);
     } else if (renderMode === "utility") {
         uniforms.set([...frame.eye, 1], 16);
         uniforms.set([...frame.forward, 0], 20);
@@ -709,7 +899,8 @@ export function lightFlickerBrightness(seconds) {
 
 function isLightAnimating() {
     return !benchmarkRunning && (renderMode === "utility" ||
-        ((lightAnimationEnabled || isFlickering()) && renderMode !== "triangles" &&
+        ((lightAnimationEnabled || isFlickering()) &&
+        (renderMode === "raymarch" || renderMode === "reference") &&
         shaderFeatures.raymarch.overheadFixture)) &&
         (typeof document === "undefined" || !document.hidden);
 }
@@ -774,7 +965,7 @@ function drawFrame(timestamp) {
         }
         updateCameraUniform();
         const encoder = device.createCommandEncoder();
-        if (renderMode === "reference") updateShadowMaps(encoder);
+        if (usesMeshShadows(renderMode)) updateShadowMaps(encoder);
         const pass = encoder.beginRenderPass({
             colorAttachments: [{
                 view: context.getCurrentTexture().createView(),
@@ -792,8 +983,16 @@ function drawFrame(timestamp) {
         pass.setPipeline(pipeline.main);
         pass.setBindGroup(0, bindGroup.main);
         if (renderMode === "triangles") {
-            pass.setVertexBuffer(0, vertexBuffer);
-            pass.draw(vertexCount);
+            if (vertexCount > 0 && vertexBuffer) {
+                pass.setVertexBuffer(0, vertexBuffer);
+                pass.draw(vertexCount);
+            }
+        } else if (renderMode === "hallway") {
+            pass.setPipeline(pipeline.main);
+            pass.setBindGroup(0, bindGroup.main);
+            pass.setBindGroup(1, bindGroup.maps);
+            pass.setVertexBuffer(0, referenceResources.buffers[0]);
+            pass.draw(referenceResources.counts[0]);
         } else if (renderMode === "reference") {
             pass.setPipeline(pipeline.floor);
             pass.setBindGroup(0, bindGroup.floor);
@@ -813,7 +1012,7 @@ function drawFrame(timestamp) {
         device.queue.submit([encoder.finish()]);
         frameObserver?.({ timestamp, width: canvas.width, height: canvas.height,
             parts: scene.boxes.filter(box => box.id !== "ground" && !box.id.startsWith("grid-")).length,
-            triangles: renderMode === "reference" ? referenceResources.counts[0] / 3 : vertexCount / 3 });
+            triangles: usesMeshShadows(renderMode) ? referenceResources.counts[0] / 3 : vertexCount / 3 });
         if (!firstFrameSubmitted) {
             firstFrameSubmitted = true;
             publishStatus(true, "WebGPU renderer ready.");
@@ -874,7 +1073,7 @@ async function initialize() {
     const source = activeShaderSources[renderMode] || defaultShaderSources[renderMode];
     pipeline = await createPipeline(format, source, renderMode);
     createVertexBuffer();
-    bindGroup = await createScopedBindGroup(pipeline);
+    bindGroup = await createScopedBindGroup(pipeline, renderMode);
     pipelines[renderMode] = pipeline;
     bindGroups[renderMode] = bindGroup;
     resizeObserver = new ResizeObserver(resizeCanvas);
@@ -916,8 +1115,11 @@ export function updateScene(sceneData) {
     if (!device || renderFailed) {
         throw new Error("WebGPU renderer is not ready.");
     }
+    const previousScene = scene;
     scene = sceneData;
-    referenceGeometryDirty = true;
+    referenceGeometryDirty = referenceGeometryDirty || !usesMeshShadows(renderMode) ||
+        typeof sceneData.geometryRevision !== "string" ||
+        sceneData.geometryRevision !== previousScene?.geometryRevision;
     uploadScene();
     scheduleRender();
 }
@@ -976,7 +1178,8 @@ export async function setRenderMode(mode, onStatus) {
     const source = activeShaderSources[mode] || defaultShaderSources[mode];
     const activeDevice = device;
     const modeLabel = mode === "raymarch" || mode === "utility" ? "ray-marched" :
-        mode === "reference" ? "comparison" : "triangle";
+        mode === "reference" ? "comparison" :
+        mode === "hallway" ? "hallway triangle" : "triangle";
     onStatus?.(`Compiling ${modeLabel} shader…`);
 
     try {
@@ -987,7 +1190,7 @@ export async function setRenderMode(mode, onStatus) {
             if (revision !== shaderRevision || device !== activeDevice) {
                 return getShaderSource();
             }
-            nextBindGroup = await createScopedBindGroup(nextPipeline);
+            nextBindGroup = await createScopedBindGroup(nextPipeline, mode);
             if (revision !== shaderRevision || device !== activeDevice) {
                 return getShaderSource();
             }
@@ -996,13 +1199,16 @@ export async function setRenderMode(mode, onStatus) {
         }
 
         renderMode = mode;
+        if (usesMeshShadows(mode)) referenceGeometryDirty = true;
         animationVisibilityChanged();
         pipeline = nextPipeline;
         bindGroup = nextBindGroup;
         scheduleRender();
         const status = mode === "raymarch" ? "Ray-marched SDF vent wall active." :
             mode === "utility" ? "Ray-marched maintenance bay active; arc and panel lights are animating." :
-            mode === "reference" ? "Matching triangles with cached shadow maps active." : "Triangle-mesh renderer active.";
+            mode === "reference" ? "Matching triangles with cached shadow maps active." :
+            mode === "hallway" ? "Authored hallway triangles with local shadow maps active." :
+            "Triangle-mesh renderer active.";
         onStatus?.(status);
         return getShaderSource();
     } catch (error) {
@@ -1022,7 +1228,7 @@ export function getComparisonSettings() {
         renderScale, shadowResolution, greebleCount,
         width: canvas?.width, height: canvas?.height,
         triangles: (referenceResources?.counts[0] ?? 0) / 3,
-        shadowPassCounts: [...shadowPassCounts],
+        shadowPassCounts: shadowPassCounts.slice(0, renderMode === "hallway" ? 3 : 2),
     };
 }
 
@@ -1054,8 +1260,12 @@ export function setShadowResolution(size) {
     shadowResolution = size;
     destroyReferenceResources();
     if (pipelines.reference) {
-        bindGroups.reference = createBindGroup(pipelines.reference);
+        bindGroups.reference = createBindGroup(pipelines.reference, "reference");
         if (renderMode === "reference") bindGroup = bindGroups.reference;
+    }
+    if (pipelines.hallway) {
+        bindGroups.hallway = createBindGroup(pipelines.hallway, "hallway");
+        if (renderMode === "hallway") bindGroup = bindGroups.hallway;
     }
     if (device && !renderFailed) scheduleRender();
 }
@@ -1243,7 +1453,7 @@ export function updateShader(source, onStatus) {
                 if (revision !== shaderRevision || device !== activeDevice || mode !== renderMode) {
                     return;
                 }
-                const nextBindGroup = await createScopedBindGroup(nextPipeline);
+                const nextBindGroup = await createScopedBindGroup(nextPipeline, mode);
                 if (revision !== shaderRevision || device !== activeDevice || mode !== renderMode) {
                     return;
                 }
@@ -1252,7 +1462,7 @@ export function updateShader(source, onStatus) {
                 pipelines[mode] = nextPipeline;
                 bindGroups[mode] = nextBindGroup;
                 activeShaderSources[mode] = source;
-                if (mode === "reference") referenceResources.keys = [null, null];
+                if (usesMeshShadows(mode)) referenceResources.keys = [null, null, null];
                 scheduleRender();
                 onStatus?.("Shader compiled and applied.");
             } catch (error) {
@@ -1284,7 +1494,7 @@ function cleanupResources() {
     depthTexture?.destroy();
     depthTexture = undefined;
     destroyReferenceResources();
-    shadowPassCounts = [0, 0];
+    shadowPassCounts = [0, 0, 0];
     const oldDevice = device;
     device = undefined;
     oldDevice?.removeEventListener("uncapturederror", onUncapturedError);
@@ -1316,6 +1526,7 @@ function destroyReferenceResources() {
     referenceResources.buffers.forEach((buffer) => buffer.destroy());
     referenceResources.lightBuffers.forEach((buffer) => buffer.destroy());
     referenceResources.settings.destroy();
+    referenceResources.materialBuffer.destroy();
     referenceResources = undefined;
     referenceGeometryDirty = true;
 }

@@ -30,18 +30,28 @@
             </select>
             @if (_scene == "hallway") {
                 <h2>Residential hallway</h2>
-                <p class="panel-copy">Explore a provisional six-bay corridor. Apartment doors are closed placeholders.</p>
+                <p class="panel-copy">Temporary issue #24 rendering diagnostic: two Blender-authored slatted fixtures, receiving wall surfaces and one provisional occluder.</p>
                 <FluentButton Disabled="@(!_status.Ready)" OnClick="ToggleCamera">@(_firstPerson ? "Switch to orbit" : "Switch to first person")</FluentButton>
                 <fieldset class="settings">
                     <legend>Main directional light</legend>
                     <label class="checkbox-label"><input type="checkbox" checked="@_mainLight" @onchange="MainLightChanged" disabled="@(!_status.Ready)" /> Enable main light</label>
-                    <p class="panel-copy">Position sets the direction of the main light toward the corridor center.</p>
+                    <p class="panel-copy">Position sets the direction of the main light toward the diagnostic scene center.</p>
                     <label for="main-x">X: @_mainX.ToString("0.0", CultureInfo.InvariantCulture)</label>
                     <input id="main-x" type="range" min="-20" max="20" step="0.25" value="@_mainX.ToString(CultureInfo.InvariantCulture)" @oninput="MainXChanged" disabled="@(!_status.Ready || !_mainLight)" />
                     <label for="main-y">Y: @_mainY.ToString("0.0", CultureInfo.InvariantCulture)</label>
                     <input id="main-y" type="range" min="2" max="20" step="0.25" value="@_mainY.ToString(CultureInfo.InvariantCulture)" @oninput="MainYChanged" disabled="@(!_status.Ready || !_mainLight)" />
                     <label for="main-z">Z: @_mainZ.ToString("0.0", CultureInfo.InvariantCulture)</label>
                     <input id="main-z" type="range" min="-20" max="20" step="0.25" value="@_mainZ.ToString(CultureInfo.InvariantCulture)" @oninput="MainZChanged" disabled="@(!_status.Ready || !_mainLight)" />
+                </fieldset>
+                <fieldset class="settings">
+                    <legend>Authored fixture shadows</legend>
+                    <label class="checkbox-label"><input type="checkbox" checked="@_localLight0" @onchange="LocalLight0Changed" disabled="@(!_status.Ready)" /> Fixture 1 casts light</label>
+                    <label class="checkbox-label"><input type="checkbox" checked="@_localLight1" @onchange="LocalLight1Changed" disabled="@(!_status.Ready)" /> Fixture 2 casts light</label>
+                    <label for="local-light-offset">Fixture 1 horizontal offset: @_localLightOffset.ToString("0.00", CultureInfo.InvariantCulture)</label>
+                    <input id="local-light-offset" type="range" min="-0.45" max="0.45" step="0.05" value="@_localLightOffset.ToString(CultureInfo.InvariantCulture)" @oninput="LocalLightOffsetChanged" disabled="@(!_status.Ready || !_localLight0)" />
+                    <label class="checkbox-label"><input type="checkbox" checked="@_occluderEnabled" @onchange="OccluderEnabledChanged" disabled="@(!_status.Ready)" /> Provisional occluder</label>
+                    <label for="occluder-offset">Occluder horizontal offset: @_occluderOffset.ToString("0.00", CultureInfo.InvariantCulture)</label>
+                    <input id="occluder-offset" type="range" min="-0.35" max="0.35" step="0.05" value="@_occluderOffset.ToString(CultureInfo.InvariantCulture)" @oninput="OccluderOffsetChanged" disabled="@(!_status.Ready || !_occluderEnabled)" />
                 </fieldset>
                 @if (_firstPerson) {
                     <p class="panel-copy">Click the view and use W/A/S/D or arrow keys to walk; drag to look. On touch, drag to look and use these buttons to move.</p>
@@ -102,6 +112,8 @@
     private bool _firstPerson = true;
     private bool _mainLight = true;
     private double _mainX = -6.75, _mainY = 13.5, _mainZ = 9;
+    private bool _localLight0 = true, _localLight1 = true, _occluderEnabled = true;
+    private double _localLightOffset, _occluderOffset;
     private bool _light = true, _services = true, _accent = true, _trim = true, _vent = true, _access, _indicator, _conduit;
 
     public sealed class RendererStatus { public bool Ready { get; set; } public string Message { get; set; } = ""; }
@@ -119,11 +131,17 @@
     }
     private async Task InitializeMode() {
         if (_status.Ready && _module is not null && !_modeInitialized) {
-            await _module.InvokeAsync<string>("setRenderMode", "reference");
+            await ConfigureSceneMode();
+            _modeInitialized = true;
+        }
+    }
+    private async Task ConfigureSceneMode() {
+        if (_module is null) return;
+        await _module.InvokeAsync<string>("setRenderMode", _scene == "hallway" ? "hallway" : "reference");
+        if (_scene == "wall") {
             await _module.InvokeVoidAsync("setShaderFeature", "ambientOcclusion", false);
             await _module.InvokeVoidAsync("setShaderFeature", "overheadFixture", false);
             await _module.InvokeVoidAsync("setShaderFeature", "overheadLight", false);
-            _modeInitialized = true;
         }
     }
     private async Task Retry() {
@@ -141,6 +159,7 @@
         if (_module is null || e.Value is not string scene || scene is not ("wall" or "hallway")) return;
         await _module.InvokeVoidAsync("setSceneKind", scene);
         _scene = scene; _firstPerson = scene == "hallway";
+        await ConfigureSceneMode();
     }
     private async Task ToggleCamera() {
         if (_module is null) return;
@@ -165,6 +184,31 @@
     private Task MainXChanged(ChangeEventArgs e) => SetMainAxis(e, "x");
     private Task MainYChanged(ChangeEventArgs e) => SetMainAxis(e, "y");
     private Task MainZChanged(ChangeEventArgs e) => SetMainAxis(e, "z");
+    private async Task LocalLight0Changed(ChangeEventArgs e) {
+        if (_module is null || e.Value is not bool enabled) return;
+        await _module.InvokeVoidAsync("setHallwayLightEnabled", 0, enabled);
+        _localLight0 = enabled;
+    }
+    private async Task LocalLight1Changed(ChangeEventArgs e) {
+        if (_module is null || e.Value is not bool enabled) return;
+        await _module.InvokeVoidAsync("setHallwayLightEnabled", 1, enabled);
+        _localLight1 = enabled;
+    }
+    private async Task LocalLightOffsetChanged(ChangeEventArgs e) {
+        if (_module is null || !double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) return;
+        await _module.InvokeVoidAsync("setHallwayLightOffset", value);
+        _localLightOffset = value;
+    }
+    private async Task OccluderEnabledChanged(ChangeEventArgs e) {
+        if (_module is null || e.Value is not bool enabled) return;
+        await _module.InvokeVoidAsync("setHallwayOccluderEnabled", enabled);
+        _occluderEnabled = enabled;
+    }
+    private async Task OccluderOffsetChanged(ChangeEventArgs e) {
+        if (_module is null || !double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) return;
+        await _module.InvokeVoidAsync("setHallwayOccluderOffset", value);
+        _occluderOffset = value;
+    }
     private async Task SetComponent(string name, ChangeEventArgs e) {
         if (_module is null || e.Value is not bool enabled) return;
         await _module.InvokeVoidAsync("setWallOption", name, enabled);

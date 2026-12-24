@@ -24,9 +24,11 @@ import {
     setOverheadIntensity,
     start,
     stop,
+    updateScene,
     updateShader,
 } from "../wwwroot/js/webgpu-renderer.js";
 import { createCamera } from "../wwwroot/js/scene-model.js";
+import { createHallwayRenderScene } from "../wwwroot/js/hallway-render-scene.js";
 
 const defaultShaderSource = readFileSync(
     new URL("../wwwroot/shaders/procedural-vent-grill.wgsl", import.meta.url),
@@ -37,6 +39,10 @@ const raymarchShaderSource = readFileSync(
     "utf8",
 );
 const meshShaderSource = readFileSync(new URL("../wwwroot/shaders/reference-mesh.wgsl", import.meta.url), "utf8");
+const hallwayShaderSource = readFileSync(
+    new URL("../wwwroot/shaders/hallway-triangle-shadow.wgsl", import.meta.url),
+    "utf8",
+);
 const maintenanceShaderSource = readFileSync(
     new URL("../wwwroot/shaders/raymarched-maintenance-bay.wgsl", import.meta.url),
     "utf8",
@@ -133,7 +139,9 @@ function setBrowserGlobals(t, secure, gpu) {
         value: async (url) => {
             const path = new URL(url).pathname;
             const source = path.endsWith("raymarched-vent-wall.wgsl") ? raymarchShaderSource :
-                path.endsWith("reference-mesh.wgsl") ? meshShaderSource : defaultShaderSource;
+                path.endsWith("reference-mesh.wgsl") ? meshShaderSource :
+                path.endsWith("hallway-triangle-shadow.wgsl") ? hallwayShaderSource :
+                defaultShaderSource;
             return {
                 ok: true,
                 status: 200,
@@ -236,7 +244,7 @@ test("device loss is reported, cleans up resources, and permits retry", async (t
             removeEventListener(name) { visibilityHandlers.delete(name); },
         },
         ResizeObserver: class { observe() {} disconnect() {} },
-        GPUBufferUsage: { UNIFORM: 1, COPY_DST: 2, VERTEX: 4 },
+        GPUBufferUsage: { UNIFORM: 1, COPY_DST: 2, VERTEX: 4, STORAGE: 8 },
         GPUTextureUsage: { RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2 },
     };
     for (const [name, value] of Object.entries(replacements)) {
@@ -281,7 +289,7 @@ test("device loss is reported, cleans up resources, and permits retry", async (t
                 return { getBindGroupLayout: () => ({}) };
             },
             createBuffer: ({ usage, size }) => {
-                if (usage & 1) assert.ok([224, 144].includes(size));
+                if (usage & GPUBufferUsage.UNIFORM) assert.ok([224, 144, 256].includes(size));
                 const uniform = Boolean(usage & 1) && size === 224 && !state.cameraCreated;
                 if (uniform) state.cameraCreated = true;
                 return { uniform, destroy() {} };
@@ -602,6 +610,50 @@ test("device loss is reported, cleans up resources, and permits retry", async (t
     for (const invalid of [-1, 2, NaN, "0.5"]) assert.throws(() => setRenderScale(invalid), RangeError);
     for (const invalid of [-1, 1, 64, "32"]) assert.throws(() => setGreebleCount(invalid), RangeError);
     for (const invalid of [0, 4096, "256"]) assert.throws(() => setShadowResolution(invalid), RangeError);
+
+    const sceneWithCamera = (options) => ({
+        ...createHallwayRenderScene(options),
+        camera: cameraScene.camera,
+    });
+    await setRenderMode("hallway");
+    updateScene(sceneWithCamera());
+    const beforeHallway = getComparisonSettings().shadowPassCounts;
+    scheduledFrame(43000);
+    const firstHallway = getComparisonSettings().shadowPassCounts;
+    assert.deepEqual(firstHallway, beforeHallway.map((count) => count + 1));
+    scheduledFrame(44000);
+    assert.deepEqual(getComparisonSettings().shadowPassCounts, firstHallway,
+        "camera-only redraw reuses all three hallway maps");
+    updateScene(sceneWithCamera({ localLightOffset: 0.25 }));
+    scheduledFrame(45000);
+    assert.deepEqual(
+        getComparisonSettings().shadowPassCounts,
+        [firstHallway[0], firstHallway[1] + 1, firstHallway[2]],
+        "moving one local light refreshes only its map",
+    );
+    updateScene(sceneWithCamera({ localLightOffset: 0.25, occluderOffset: 0.2 }));
+    scheduledFrame(46000);
+    assert.deepEqual(
+        getComparisonSettings().shadowPassCounts,
+        [firstHallway[0] + 1, firstHallway[1] + 2, firstHallway[2] + 1],
+        "geometry changes invalidate all hallway maps",
+    );
+    updateScene(sceneWithCamera({
+        localLightOffset: 0.25,
+        occluderOffset: 0.2,
+        localLightEnabled: [true, false],
+    }));
+    scheduledFrame(47000);
+    const disabled = getComparisonSettings().shadowPassCounts;
+    assert.deepEqual(disabled, [firstHallway[0] + 1, firstHallway[1] + 2, firstHallway[2] + 1]);
+    updateScene(sceneWithCamera({ localLightOffset: 0.25, occluderOffset: 0.2 }));
+    scheduledFrame(48000);
+    assert.deepEqual(
+        getComparisonSettings().shadowPassCounts,
+        [disabled[0], disabled[1], disabled[2] + 1],
+        "re-enabled local light refreshes stale occlusion",
+    );
+
     await setRenderMode("triangles");
     setLightSize(0.125);
     stop();
